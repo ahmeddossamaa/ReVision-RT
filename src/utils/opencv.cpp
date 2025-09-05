@@ -1,6 +1,9 @@
 #include "opencv.hpp"
+#include <iostream>
 
-OpenCV::OpenCV() : target_fps(30.0), initialized(false) {}
+OpenCV::OpenCV() : target_fps(30.0) {
+    last_frame_time = std::chrono::steady_clock::now();
+}
 
 OpenCV::~OpenCV() {
     release();
@@ -8,51 +11,66 @@ OpenCV::~OpenCV() {
 
 bool OpenCV::init_camera(int device_id) {
     cap.open(device_id);
-    if (!cap.isOpened()) return false;
+    if (!cap.isOpened()) {
+        std::cerr << "[OpenCV] Failed to open camera device " << device_id << std::endl;
+        return false;
+    }
     
+    // Get frame properties
     frame_width = static_cast<int>(cap.get(cv::CAP_PROP_FRAME_WIDTH));
     frame_height = static_cast<int>(cap.get(cv::CAP_PROP_FRAME_HEIGHT));
-    initialized = true;
+    
+    // Try to set a reasonable buffer size to reduce latency
+    cap.set(cv::CAP_PROP_BUFFERSIZE, 1);
+    
+    initialized.store(true);
+    std::cout << "[OpenCV] Camera initialized: " << frame_width << "x" << frame_height << std::endl;
     return true;
 }
 
 bool OpenCV::init_video(const std::string& filename) {
     cap.open(filename);
-    if (!cap.isOpened()) return false;
+    if (!cap.isOpened()) {
+        std::cerr << "[OpenCV] Failed to open video file: " << filename << std::endl;
+        return false;
+    }
     
     frame_width = static_cast<int>(cap.get(cv::CAP_PROP_FRAME_WIDTH));
     frame_height = static_cast<int>(cap.get(cv::CAP_PROP_FRAME_HEIGHT));
-    initialized = true;
+    
+    initialized.store(true);
+    std::cout << "[OpenCV] Video file opened: " << filename << " (" 
+              << frame_width << "x" << frame_height << ")" << std::endl;
     return true;
 }
 
 bool OpenCV::init_stream(const std::string& url) {
     cap.open(url);
-    if (!cap.isOpened()) return false;
+    if (!cap.isOpened()) {
+        std::cerr << "[OpenCV] Failed to open stream: " << url << std::endl;
+        return false;
+    }
     
     frame_width = static_cast<int>(cap.get(cv::CAP_PROP_FRAME_WIDTH));
     frame_height = static_cast<int>(cap.get(cv::CAP_PROP_FRAME_HEIGHT));
-    initialized = true;
+    
+    initialized.store(true);
+    std::cout << "[OpenCV] Stream opened: " << url << " (" 
+              << frame_width << "x" << frame_height << ")" << std::endl;
     return true;
 }
 
 bool OpenCV::get_next_frame() {
-    if (!initialized) return false;
-    return cap.read(current_frame);
-}
-
-void OpenCV::extract_rgb(float rgb_array[][1080][3]) {
-    cv::Mat rgb_frame;
-    cv::cvtColor(current_frame, rgb_frame, cv::COLOR_BGR2RGB);
-    
-    for (int y = 0; y < frame_height; ++y) {
-        for (int x = 0; x < frame_width; ++x) {
-            cv::Vec3b pixel = rgb_frame.at<cv::Vec3b>(y, x);
-            rgb_array[x][y][0] = pixel[0] / 255.0f;
-            rgb_array[x][y][1] = pixel[1] / 255.0f;
-            rgb_array[x][y][2] = pixel[2] / 255.0f;
-        }
+    if (!initialized.load()) {
+        return false;
     }
+    
+    bool success = cap.read(current_frame);
+    if (success) {
+        frames_captured.fetch_add(1);
+    }
+    
+    return success;
 }
 
 void OpenCV::set_target_fps(double fps) {
@@ -63,33 +81,36 @@ bool OpenCV::should_process_frame() {
     auto now = std::chrono::steady_clock::now();
     auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - last_frame_time).count();
     
-    if (elapsed >= (1000.0 / target_fps)) {
+    double target_interval_ms = 1000.0 / target_fps;
+    
+    if (elapsed >= target_interval_ms) {
         last_frame_time = now;
         return true;
     }
+    
     return false;
 }
 
-int OpenCV::get_width() const {
-    return frame_width;
-}
-
-int OpenCV::get_height() const {
-    return frame_height;
-}
-
-bool OpenCV::is_ready() const {
-    return initialized && cap.isOpened();
-}
-
-double OpenCV::get_actual_fps() {
-    if (!initialized) return 0.0;
-    return cap.get(cv::CAP_PROP_FPS);
+double OpenCV::get_actual_fps() const {
+    if (!initialized.load()) {
+        return 0.0;
+    }
+    
+    // Try to get FPS from capture device
+    double fps = cap.get(cv::CAP_PROP_FPS);
+    
+    // If that fails, return our target FPS
+    if (fps <= 0.0) {
+        fps = target_fps;
+    }
+    
+    return fps;
 }
 
 void OpenCV::release() {
     if (cap.isOpened()) {
         cap.release();
     }
-    initialized = false;
+    initialized.store(false);
+    std::cout << "[OpenCV] Released camera/video source" << std::endl;
 }

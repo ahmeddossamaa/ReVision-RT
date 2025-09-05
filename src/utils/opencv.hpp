@@ -2,6 +2,7 @@
 #include <opencv2/opencv.hpp>
 #include <chrono>
 #include <string>
+#include <atomic>
 
 class OpenCV {
 private:
@@ -10,26 +11,35 @@ private:
     std::chrono::steady_clock::time_point last_frame_time;
     double target_fps;
     int frame_width, frame_height;
-    bool initialized;
+    std::atomic<bool> initialized{false};
+    
+    // Performance monitoring
+    std::atomic<int> frames_captured{0};
 
 public:
     OpenCV();
     ~OpenCV();
     
+    // Initialization methods
     bool init_camera(int device_id = 0);
     bool init_video(const std::string& filename);
     bool init_stream(const std::string& url);
     
+    // Frame capture
     bool get_next_frame();
-    void extract_rgb(float rgb_array[][1080][3]);
+    cv::Mat get_current_frame() const { return current_frame; }
     
+    // Frame rate control
     void set_target_fps(double fps);
     bool should_process_frame();
     
-    int get_width() const;
-    int get_height() const;
-    bool is_ready() const;
+    // Properties
+    int get_width() const { return frame_width; }
+    int get_height() const { return frame_height; }
+    bool is_ready() const { return initialized.load(); }
+    double get_actual_fps() const;
+    int get_frames_captured() const { return frames_captured.load(); }
     
-    double get_actual_fps();
+    // Cleanup
     void release();
 };
