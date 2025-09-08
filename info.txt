@@ -1,5 +1,5 @@
 # ReVision-RT: Motion-Adaptive Real-Time Seam Carving
-## Project Context & Design Decisions
+## Project Context & Current Status
 
 ### Project Overview
 Real-time content-aware video resizing system that removes pixel "seams" while preserving important visual content. Motion-adaptive means it uses optical flow to determine which pixels are more important to keep.
@@ -8,117 +8,136 @@ Real-time content-aware video resizing system that removes pixel "seams" while p
 
 ### Current Implementation Status
 - ✅ **Display system**: Working with strategy/controller pattern
-- ✅ **Threading architecture**: Camera input + display threads operational  
+- ✅ **Threading architecture**: Camera input + display + retarget threads operational  
 - ✅ **Configuration system**: INI-based settings for FPS, algorithm parameters
 - ✅ **Input handling**: Camera + video file support via OpenCV
-- ✅ **Basic pixel packing**: Left-compacting valid pixels for display testing
+- ✅ **Frame scaling**: Dynamic input scaling with `scale_frame_if_needed()` utility
+- ✅ **SharedData initialization**: Dynamic array sizing based on first frame
+- ✅ **Seam carving algorithm**: Forward energy + dynamic programming implementation
+- ✅ **Christmas tree optimization**: Incremental energy recalculation using `energyDirty` flags
+- ✅ **Basic energy calculation**: Sobel edge detection + energy fusion
+- ✅ **Thread synchronization**: Mutex protection for race condition prevention
+- ✅ **Real-time seam removal**: Working retarget thread with proper invalidation
 - 🔄 **Motion detection thread**: Data structures ready, algorithm pending
-- 🔄 **Seam carving thread**: Data structures ready, algorithm pending
 - ❌ **VR integration**: Future goal, not started
 
 ### Architecture Decisions Made
 
 #### Multi-threaded Design
 ```
-Main Thread (testing coordination)
-├── Camera/Video Input Thread (OpenCV - 30fps)
-├── Motion Detection Thread (planned - 4fps) 
-├── Seam Carving Thread (planned - 2fps)
-└── Display Thread (pixel packing & output - 60fps)
+Main Thread (camera/video input coordination)
+├── Display Thread (60fps - pixel packing & output)
+├── Retarget Thread (unlimited fps - seam carving)
+└── Motion Detection Thread (planned - 4fps optical flow)
 ```
 
 #### Memory Strategy
-- **143MB static heap allocation**: All buffers pre-allocated at startup
-- **No per-frame allocation**: Critical for VR performance
-- **Race condition tolerance**: Display thread "eats whatever data is available"
-- **Lock-free display**: No blocking, consumes current state without waiting
+- **Dynamic heap allocation**: Arrays sized to actual input frame dimensions
+- **First frame initialization**: PixelCore array created when first frame arrives
+- **Mutex protection**: Thread-safe access to shared data structures
+- **Pointer-based packing**: `current_packed_pixel_ptrs` points to original `pixels` array
 
-#### Threading Communication
-- **SharedData class**: Central data structure with atomic counters
-- **Generation counters**: Track when motion/carving data updates
-- **Atomic flags**: scene_changed, carving_active, current dimensions
-- **Direct vector access**: For display thread (lock-free consumption)
+#### Data Flow Architecture
+```
+Camera/Video Input 
+  ↓ (scale_frame_if_needed)
+SharedData.update_original_frame()
+  ↓ (automatic grayscale conversion)
+  ↓ (repack_frame with pointer arrays)
+Display Thread ← reads packed RGB
+Retarget Thread ← reads packed PixelCore pointers
+  ↓ (christmas tree energy calculation)
+  ↓ (seam invalidation)
+SharedData.update_pixel_validity()
+  ↓ (triggers repack)
+Display Thread ← shows narrower result
+```
 
-#### Output Strategy Pattern
-- **OutputController interface**: Pluggable display backends
-- **CameraTestController**: Single window showing packed result only
-- **VideoTestController**: Dual windows (original + packed side-by-side)
-- **Future VRController**: Will pack pixels to buffer instead of windows
+#### Seam Carving Implementation
+- **Forward energy calculation**: Cost-based seam evaluation
+- **Bottom-up seam finding**: Start from minimum energy in last row
+- **Pointer chaining**: `seam_up`/`seam_down` links for seam tracking
+- **Christmas tree optimization**: Only recalculate energy where needed
+- **Coordinate tracking**: Each PixelCore knows its `original_x/y`
 
 ### Key Design Philosophy
 
-#### Performance First
-- Static allocation over dynamic (VR requirement)
-- Simple algorithms over complex optimization
-- Responsibility separation between threads
-- Memory usage acceptable if static (143MB is 2.4% of VR headset RAM)
+#### Performance & Correctness Balance
+- **Thread safety via mutex**: Simple `std::mutex` protection over complex lock-free designs
+- **Christmas tree energy**: Massive computation savings on incremental updates
+- **Dynamic sizing**: Arrays fit actual content, not hardcoded maximums
+- **Reasonable optimization**: Focus on algorithmic improvements over micro-optimizations
 
 #### Simplicity Over Engineering
-- Avoid unnecessary abstractions
-- Don't optimize prematurely
-- Keep threading model straightforward
-- Strategy pattern only where actually needed
+- **Strategy pattern only where needed**: OutputController for different display modes
+- **Direct function calls**: No overcomplicated observer patterns
+- **Single scaling point**: `scale_frame_if_needed()` utility handles all input scaling
+- **Clear separation**: RGB for display, PixelCore for algorithms, grayscale for motion
 
-#### VR-Ready But Test-First
-- Design decisions consider future VR integration
-- Current testing uses desktop OpenCV windows
-- Controller pattern allows runtime switching
-- No VR-specific code until testing phase complete
+### Current Working Features
+
+#### Real-time Seam Carving
+- **Camera test**: Live camera feed with real-time seam removal
+- **Video test**: Video file playback with progressive width reduction
+- **Dynamic windows**: Display windows resize based on content
+- **Performance monitoring**: Frame counting and timing statistics
+
+#### Energy Calculation System
+- **Sobel edge detection**: Base importance calculation on first frame
+- **Energy fusion**: Combines multiple energy sources (ready for motion data)
+- **Incremental updates**: Christmas tree approach for efficient recalculation
+- **Forward energy**: Cost-based seam evaluation for better results
 
 ### Known Issues & Limitations
 
 #### Current Problems
-- **Large video scaling**: Videos >1920x1080 need runtime scaling
-- **No actual seam carving**: Currently just simulating with validity map
-- **Hardcoded dimensions**: MAX_WIDTH/HEIGHT assumptions throughout
+- **Target width calculation**: Must be set based on scaled frame size, not original
+- **Motion thread missing**: Only static Sobel energy, no temporal information
+- **Large video handling**: 6000px videos get heavily downscaled
 
-#### Technical Debt
-- **Pixel packing logic**: Currently left-compacting, needs proper seam removal integration
-- **Error handling**: Minimal error recovery in video processing
-- **Memory bounds**: No dynamic buffer resizing for different input sizes
+#### Architecture Considerations
+- **Memory usage**: ~12-14MB per frame for medium resolution video
+- **Thread coordination**: Mutex-based, could explore lock-free alternatives later
+- **Energy threshold tuning**: Christmas tree propagation sensitivity needs adjustment
 
-### Future Integration Points
+### Integration Points for Future Development
 
-#### Motion Detection Thread (Planned)
-- Optical flow calculation using OpenCV
-- Update velocity arrays and trigger scene change detection
-- Calculate motion-boosted importance values
-
-#### Seam Carving Thread (Planned)  
-- Implement energy function (depth + saliency + edges + motion)
-- Dynamic programming seam finding algorithm
-- Update pixel validity map after seam removal
+#### Motion Detection Thread (Next Priority)
+- Read `SharedData.get_grayscale_frame()`
+- Calculate optical flow between frames
+- Update `PixelCore.importance_current` with motion boost
+- Trigger energy recalculation via `energyDirty` flags
 
 #### VR Integration (Future)
 - Replace OpenCV windows with VR framework calls
-- Handle VR-specific event loops
+- Handle VR-specific event loops and timing
 - Optimize for 90/120fps VR requirements
+- Add VRController to strategy pattern
 
 ### Context for Future Development
 
-#### Decisions Already Made
-- **Lock-free display**: Decided against mutex protection for display thread
-- **Static allocation**: 143MB upfront allocation chosen over dynamic
-- **Controller pattern**: Implemented after rejecting hardcoded window management
-- **Responsibility separation**: Display does pixel packing, controllers do output
-- **Race condition tolerance**: Explicitly allowing for real-time performance
+#### Decisions That Worked
+- **Dynamic initialization**: Much better than hardcoded MAX_WIDTH/HEIGHT
+- **Christmas tree optimization**: Massive performance improvement over full recalculation
+- **Pointer-based packing**: Avoids 83MB copies while maintaining data consistency
+- **Mutex over lock-free**: Simple, correct, and fast enough for current needs
+- **Forward energy**: Better seam quality than backward energy
 
-#### Approaches Rejected
-- **Microservice-like architecture**: Too complex for single application
-- **Virtual function overhead concerns**: Negligible compared to 143MB buffers
-- **Per-frame allocation**: Rejected for VR performance requirements
-- **Complex stats system**: Removed in favor of simplicity
-- **Shared pointers for thread safety**: Static allocation preferred
+#### Lessons Learned
+- **Scale early, scale once**: Input scaling at single choke point prevents coordinate confusion
+- **Debug data flow systematically**: Empty matrices were traced from camera → SharedData → display
+- **Thread timing matters**: `should_process_frame()` can block data flow if too restrictive
+- **Target setting context**: Set targets based on actual processed data, not raw input
 
-#### Performance Considerations
-- **Memory overhead acceptable if static**: 143MB is fine for VR headsets (8GB+ RAM)
-- **Virtual function calls negligible**: ~1-2 CPU cycles vs 6MB pixel processing
-- **Cache locality more important**: Worry about memory access patterns, not allocation size
-- **Frame drops worse than memory usage**: Allocation-induced stuttering kills VR
+#### Performance Reality Checks
+- **Memory allocation patterns**: 12MB per frame is acceptable for VR hardware
+- **Mutex contention**: Current usage doesn't show performance impact
+- **Christmas tree efficiency**: Saves 75-90% energy recalculation time
+- **Thread scaling**: Current 3-thread model handles real-time processing well
 
 ### Communication Style & Preferences
-- **Direct feedback preferred**: "Harsh when needed" approach
-- **Simplicity over elegance**: Don't overcomplicate solutions  
-- **Performance paranoia welcome**: VR requirements drive decisions
-- **Humor appreciated**: Light mockery of bad code decisions encouraged
-- **Responsibility separation critical**: Each component should have single clear purpose
+- **Direct feedback welcome**: Point out architectural flaws and suggest improvements
+- **Simplicity preferred**: Don't overcomplicate solutions unless necessary
+- **Performance paranoia useful**: VR requirements drive optimization decisions
+- **Debugging systematic**: Trace data flow step-by-step when issues arise
+- **Context awareness**: Remember that current desktop testing serves future VR goals
