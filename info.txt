@@ -1,0 +1,124 @@
+# ReVision-RT: Motion-Adaptive Real-Time Seam Carving
+## Project Context & Design Decisions
+
+### Project Overview
+Real-time content-aware video resizing system that removes pixel "seams" while preserving important visual content. Motion-adaptive means it uses optical flow to determine which pixels are more important to keep.
+
+**Target**: Eventually VR headsets, currently desktop testing with OpenCV windows.
+
+### Current Implementation Status
+- ✅ **Display system**: Working with strategy/controller pattern
+- ✅ **Threading architecture**: Camera input + display threads operational  
+- ✅ **Configuration system**: INI-based settings for FPS, algorithm parameters
+- ✅ **Input handling**: Camera + video file support via OpenCV
+- ✅ **Basic pixel packing**: Left-compacting valid pixels for display testing
+- 🔄 **Motion detection thread**: Data structures ready, algorithm pending
+- 🔄 **Seam carving thread**: Data structures ready, algorithm pending
+- ❌ **VR integration**: Future goal, not started
+
+### Architecture Decisions Made
+
+#### Multi-threaded Design
+```
+Main Thread (testing coordination)
+├── Camera/Video Input Thread (OpenCV - 30fps)
+├── Motion Detection Thread (planned - 4fps) 
+├── Seam Carving Thread (planned - 2fps)
+└── Display Thread (pixel packing & output - 60fps)
+```
+
+#### Memory Strategy
+- **143MB static heap allocation**: All buffers pre-allocated at startup
+- **No per-frame allocation**: Critical for VR performance
+- **Race condition tolerance**: Display thread "eats whatever data is available"
+- **Lock-free display**: No blocking, consumes current state without waiting
+
+#### Threading Communication
+- **SharedData class**: Central data structure with atomic counters
+- **Generation counters**: Track when motion/carving data updates
+- **Atomic flags**: scene_changed, carving_active, current dimensions
+- **Direct vector access**: For display thread (lock-free consumption)
+
+#### Output Strategy Pattern
+- **OutputController interface**: Pluggable display backends
+- **CameraTestController**: Single window showing packed result only
+- **VideoTestController**: Dual windows (original + packed side-by-side)
+- **Future VRController**: Will pack pixels to buffer instead of windows
+
+### Key Design Philosophy
+
+#### Performance First
+- Static allocation over dynamic (VR requirement)
+- Simple algorithms over complex optimization
+- Responsibility separation between threads
+- Memory usage acceptable if static (143MB is 2.4% of VR headset RAM)
+
+#### Simplicity Over Engineering
+- Avoid unnecessary abstractions
+- Don't optimize prematurely
+- Keep threading model straightforward
+- Strategy pattern only where actually needed
+
+#### VR-Ready But Test-First
+- Design decisions consider future VR integration
+- Current testing uses desktop OpenCV windows
+- Controller pattern allows runtime switching
+- No VR-specific code until testing phase complete
+
+### Known Issues & Limitations
+
+#### Current Problems
+- **Large video scaling**: Videos >1920x1080 need runtime scaling
+- **No actual seam carving**: Currently just simulating with validity map
+- **Hardcoded dimensions**: MAX_WIDTH/HEIGHT assumptions throughout
+
+#### Technical Debt
+- **Pixel packing logic**: Currently left-compacting, needs proper seam removal integration
+- **Error handling**: Minimal error recovery in video processing
+- **Memory bounds**: No dynamic buffer resizing for different input sizes
+
+### Future Integration Points
+
+#### Motion Detection Thread (Planned)
+- Optical flow calculation using OpenCV
+- Update velocity arrays and trigger scene change detection
+- Calculate motion-boosted importance values
+
+#### Seam Carving Thread (Planned)  
+- Implement energy function (depth + saliency + edges + motion)
+- Dynamic programming seam finding algorithm
+- Update pixel validity map after seam removal
+
+#### VR Integration (Future)
+- Replace OpenCV windows with VR framework calls
+- Handle VR-specific event loops
+- Optimize for 90/120fps VR requirements
+
+### Context for Future Development
+
+#### Decisions Already Made
+- **Lock-free display**: Decided against mutex protection for display thread
+- **Static allocation**: 143MB upfront allocation chosen over dynamic
+- **Controller pattern**: Implemented after rejecting hardcoded window management
+- **Responsibility separation**: Display does pixel packing, controllers do output
+- **Race condition tolerance**: Explicitly allowing for real-time performance
+
+#### Approaches Rejected
+- **Microservice-like architecture**: Too complex for single application
+- **Virtual function overhead concerns**: Negligible compared to 143MB buffers
+- **Per-frame allocation**: Rejected for VR performance requirements
+- **Complex stats system**: Removed in favor of simplicity
+- **Shared pointers for thread safety**: Static allocation preferred
+
+#### Performance Considerations
+- **Memory overhead acceptable if static**: 143MB is fine for VR headsets (8GB+ RAM)
+- **Virtual function calls negligible**: ~1-2 CPU cycles vs 6MB pixel processing
+- **Cache locality more important**: Worry about memory access patterns, not allocation size
+- **Frame drops worse than memory usage**: Allocation-induced stuttering kills VR
+
+### Communication Style & Preferences
+- **Direct feedback preferred**: "Harsh when needed" approach
+- **Simplicity over elegance**: Don't overcomplicate solutions  
+- **Performance paranoia welcome**: VR requirements drive decisions
+- **Humor appreciated**: Light mockery of bad code decisions encouraged
+- **Responsibility separation critical**: Each component should have single clear purpose
