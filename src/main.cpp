@@ -58,6 +58,17 @@ public:
         
         // Main camera processing loop
         while (app_running.load() && display_thread.is_running()) {
+            char key = cv::waitKey(1);
+            switch(key) {
+                case 'q':
+                case 27:  // ESC
+                    app_running = false;
+                    break;
+                case 's':
+                    display_thread.toggle_stats();
+                    break;
+            }
+
             if (camera.should_process_frame()) {
                 if (!camera.get_next_frame()) {
                     std::cerr << "Warning: Lost camera feed" << std::endl;

@@ -1,39 +1,24 @@
 cmake_minimum_required(VERSION 3.16)
-project(MotionAdaptiveSeamCarving)
+project(SeamCarvingTests)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Build type optimization
-if(NOT CMAKE_BUILD_TYPE)
-    set(CMAKE_BUILD_TYPE Release)
-endif()
-
-# Compiler optimizations for different build types
-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -march=native -DNDEBUG")
-set(CMAKE_CXX_FLAGS_DEBUG "-O0 -g -Wall -Wextra")
-set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "-O2 -g -DNDEBUG")
-
 # Find dependencies
-set(OpenCV_DIR /usr/local/lib/cmake/opencv4)
 find_package(OpenCV REQUIRED)
 find_package(Threads REQUIRED)
-
-# Print build information
-message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
-message(STATUS "OpenCV version: ${OpenCV_VERSION}")
-message(STATUS "OpenCV libs: ${OpenCV_LIBS}")
 
 # Include directories
 include_directories(src)
 include_directories(${OpenCV_INCLUDE_DIRS})
 
-# Core library - shared components
+# Core library
 add_library(seam_carving_core
     src/utils/opencv.cpp
     src/utils/config.cpp
     src/utils/visual.cpp
     src/threads/display.cpp
+    src/output/controllers.cpp
 )
 
 target_link_libraries(seam_carving_core 
@@ -41,51 +26,37 @@ target_link_libraries(seam_carving_core
     Threads::Threads
 )
 
-# Main executable
-add_executable(seam_carving_app
-    src/main.cpp
-)
+# Test executables
+add_executable(camera_test tests/camera_test.cpp)
+target_link_libraries(camera_test seam_carving_core)
 
-target_link_libraries(seam_carving_app seam_carving_core)
+add_executable(video_test tests/video_test.cpp)
+target_link_libraries(video_test seam_carving_core)
 
-# Test executable
-add_executable(test_display
-    tests/threads/display/test_display.cpp
-)
-
-target_link_libraries(test_display seam_carving_core)
-
-# Enable testing AFTER defining test executables
-enable_testing()
-add_test(NAME DisplayThreadTest COMMAND test_display)
-
-# Custom build targets
-add_custom_target(run
-    COMMAND seam_carving_app
-    DEPENDS seam_carving_app
+# Build targets
+add_custom_target(test_camera
+    COMMAND camera_test
+    DEPENDS camera_test
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    COMMENT "Running camera test"
 )
 
-add_custom_target(run_tests
-    COMMAND ctest --verbose
-    DEPENDS test_display
+add_custom_target(test_video
+    COMMAND video_test
+    DEPENDS video_test
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    COMMENT "Running video test (searches data/ folder)"
 )
 
-add_custom_target(clean-all
-    COMMAND ${CMAKE_COMMAND} -E remove_directory ${CMAKE_BINARY_DIR}
-    COMMENT "Removing build directory"
+add_custom_target(test_video_file
+    COMMAND echo "Usage: ./video_test path/to/video.mp4"
+    COMMENT "Run video test with specific file"
 )
 
-# Install configuration
-install(TARGETS seam_carving_app DESTINATION bin)
-install(FILES config.ini DESTINATION bin)
-
-# Print final info
+# Print usage info
 message(STATUS "")
-message(STATUS "Build commands:")
-message(STATUS "  make              - Build all targets")
-message(STATUS "  make run          - Build and run main application")  
-message(STATUS "  make run_tests    - Build and run tests")
-message(STATUS "  make clean        - Clean build files")
-message(STATUS "  make clean-all    - Remove entire build directory")
+message(STATUS "Usage:")
+message(STATUS "  make test_camera           - Test with camera")
+message(STATUS "  make test_video            - Test with videos in data/ folder")
+message(STATUS "  ./video_test video.mp4     - Test specific video file")
 message(STATUS "")
