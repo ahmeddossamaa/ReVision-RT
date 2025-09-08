@@ -1,5 +1,6 @@
 #include "../src/core/data.hpp"
 #include "../src/threads/display.hpp"
+#include "../src/threads/retarget.hpp"  // ADD THIS
 #include "../src/output/controllers.hpp"
 #include "../src/utils/opencv.hpp"
 #include <iostream>
@@ -45,42 +46,54 @@ bool test_video(const std::string& video_path) {
     SharedData shared_data;
     auto controller = std::make_unique<VideoTestController>();
     DisplayThread display(shared_data, video_player, std::move(controller));
+    RetargetThread retarget(shared_data);  // ADD THIS
     
     double fps = video_player.get_actual_fps();
     if (fps <= 0) fps = 30.0;
     
     video_player.set_target_fps(fps);
     display.set_fps(60.0);
+    
+    // Set target width to remove significant amount of content
+    int target_width = 400;  // ADD THIS
+    retarget.set_target_width(target_width);          // ADD THIS
+    
     display.start();
+    retarget.start();  // ADD THIS
     
     std::cout << "Video: " << video_player.get_width() << "x" << video_player.get_height() 
               << " @ " << fps << " FPS" << std::endl;
+    std::cout << "Target width: " << target_width << " (seam carving active)" << std::endl;  // UPDATE THIS
     std::cout << "Two windows: 'Original Video' and 'Packed Output'" << std::endl;
     std::cout << "Press 'q' or ESC to skip to next video" << std::endl;
     
     while (display.is_running()) {
         if (video_player.should_process_frame()) {
-            if (!video_player.get_next_frame()) {
-                std::cout << "End of video reached" << std::endl;
-                break;
+            if (video_player.get_next_frame()) {
+                // std::cout << "End of video reached" << std::endl;
+                // break;
+                shared_data.update_original_frame(video_player.get_current_frame());
             }
+
+            // shared_data.update_original_frame(video_player.get_current_frame());
         }
+        
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     
     display.stop();
+    retarget.stop();  // ADD THIS
     video_player.release();
     return true;
 }
 
 int main(int argc, char* argv[]) {
     try {
-        std::cout << "=== Video Test ===" << std::endl;
+        std::cout << "=== Video Test with Seam Carving ===" << std::endl;  // UPDATE THIS
         
         std::vector<std::string> videos_to_test;
         
         if (argc >= 2) {
-            // Single video path provided
             std::string video_path = argv[1];
             
             if (!std::filesystem::exists(video_path)) {
@@ -93,7 +106,6 @@ int main(int argc, char* argv[]) {
             std::cout << "Testing single video: " << video_path << std::endl;
             
         } else {
-            // Search data folder for videos
             std::cout << "No video path provided, searching data/ folder..." << std::endl;
             videos_to_test = find_video_files("../data");
             

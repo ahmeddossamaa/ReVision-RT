@@ -1,4 +1,5 @@
 #include "controllers.hpp"
+#include "../core/data.hpp"
 #include <iostream>
 
 // CameraTestController implementation (now with dual windows)
@@ -20,15 +21,24 @@ bool CameraTestController::initialize() {
 }
 
 void CameraTestController::render_frame(const cv::Mat& original, const cv::Mat& packed) {
-    // Show both original and packed for camera test
     if (!original.empty()) {
-        cv::resize(original, display_original, cv::Size(800, 450));
-        cv::imshow("Original Camera", display_original);
+        // Only resize if frame is larger than target display size
+        if (original.cols > 800 || original.rows > 450) {
+            cv::resize(original, display_original, cv::Size(800, 450));
+            cv::imshow("Original Camera", display_original);
+        } else {
+            cv::imshow("Original Camera", original);  // Show actual size
+        }
     }
     
     if (!packed.empty()) {
-        cv::resize(packed, display_packed, cv::Size(800, 450));
-        cv::imshow("Packed Camera", display_packed);
+        // Only resize if frame is larger than target display size
+        if (packed.cols > 800 || packed.rows > 450) {
+            cv::resize(packed, display_packed, cv::Size(800, 450));
+            cv::imshow("Packed Camera", display_packed);
+        } else {
+            cv::imshow("Packed Camera", packed);  // Show actual size
+        }
     }
 }
 
@@ -62,15 +72,24 @@ bool VideoTestController::initialize() {
 }
 
 void VideoTestController::render_frame(const cv::Mat& original, const cv::Mat& packed) {
-    // Show both original and packed
     if (!original.empty()) {
-        cv::resize(original, display_original, cv::Size(800, 450));
-        cv::imshow("Original Video", display_original);
+        // Only resize if frame is larger than target display size
+        if (original.cols > 800 || original.rows > 450) {
+            cv::resize(original, display_original, cv::Size(800, 450));
+            cv::imshow("Original Video", display_original);
+        } else {
+            cv::imshow("Original Video", original);
+        }
     }
     
     if (!packed.empty()) {
-        cv::resize(packed, display_packed, cv::Size(800, 450));
-        cv::imshow("Packed Output", display_packed);
+        // Only resize if frame is larger than target display size
+        if (packed.cols > 800 || packed.rows > 450) {
+            cv::resize(packed, display_packed, cv::Size(800, 450));
+            cv::imshow("Packed Output", display_packed);
+        } else {
+            cv::imshow("Packed Output", packed);
+        }
     }
 }
 

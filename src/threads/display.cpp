@@ -5,7 +5,7 @@ DisplayThread::DisplayThread(SharedData& data, OpenCV& camera_ref, std::unique_p
     : shared_data(data), camera(camera_ref), output_controller(std::move(controller)) {
     
     frame_duration = std::chrono::microseconds(static_cast<int>(1000000.0 / target_fps));
-    temp_filtered = cv::Mat::zeros(MAX_HEIGHT, MAX_WIDTH, CV_8UC3);
+    // Remove temp_filtered - not needed anymore
 }
 
 DisplayThread::~DisplayThread() {
@@ -48,8 +48,8 @@ void DisplayThread::run_loop() {
     while (running.load()) {
         auto frame_start = std::chrono::steady_clock::now();
         
-        cv::Mat original = camera.get_current_frame();
-        cv::Mat packed = pack_valid_pixels(original);
+        cv::Mat original = shared_data.get_original_frame();
+        cv::Mat packed = shared_data.get_packed_frame();
         
         output_controller->render_frame(original, packed);
         
@@ -68,45 +68,4 @@ void DisplayThread::run_loop() {
             std::this_thread::sleep_for(frame_duration - elapsed);
         }
     }
-}
-
-cv::Mat DisplayThread::pack_valid_pixels(const cv::Mat& frame) {
-    if (frame.empty()) return cv::Mat();
-    
-    cv::Mat working_frame = frame;
-    
-    // Scale down oversized videos to fit our buffers
-    if (frame.cols > MAX_WIDTH || frame.rows > MAX_HEIGHT) {
-        double scale_x = static_cast<double>(MAX_WIDTH) / frame.cols;
-        double scale_y = static_cast<double>(MAX_HEIGHT) / frame.rows;
-        double scale = std::min(scale_x, scale_y);  // Maintain aspect ratio
-        
-        int new_width = static_cast<int>(frame.cols * scale);
-        int new_height = static_cast<int>(frame.rows * scale);
-        
-        cv::resize(frame, working_frame, cv::Size(new_width, new_height));
-        std::cout << "[Display] Scaled video from " << frame.cols << "x" << frame.rows 
-                  << " to " << new_width << "x" << new_height << std::endl;
-    }
-    
-    const auto& validity_map = shared_data.get_pixel_validity();
-    int current_width = std::min(shared_data.get_current_width(), working_frame.cols);
-    
-    temp_filtered.setTo(cv::Scalar(0, 0, 0));
-    
-    for (int y = 0; y < working_frame.rows; ++y) {
-        int write_x = 0;
-        for (int read_x = 0; read_x < working_frame.cols && write_x < current_width; ++read_x) {
-            if (read_x < static_cast<int>(validity_map.size()) && 
-                y < static_cast<int>(validity_map[read_x].size()) && 
-                validity_map[read_x][y]) {
-                
-                temp_filtered.at<cv::Vec3b>(y, write_x) = working_frame.at<cv::Vec3b>(y, read_x);
-                ++write_x;
-            }
-        }
-    }
-    
-    cv::Rect valid_region(0, 0, current_width, working_frame.rows);
-    return temp_filtered(valid_region).clone();
 }

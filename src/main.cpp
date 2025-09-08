@@ -74,11 +74,11 @@ public:
                     std::cerr << "Warning: Lost camera feed" << std::endl;
                     break;
                 }
-                
-                // Convert camera frame to our format
+
+                shared_data.update_original_frame(camera.get_current_frame());
+
                 frame_counter++;
                 
-                // Print stats every 5 seconds
                 auto now = std::chrono::steady_clock::now();
                 if (now - last_stats_time >= std::chrono::seconds(5)) {
                     print_performance_stats(now - app_start_time);

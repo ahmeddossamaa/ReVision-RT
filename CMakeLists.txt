@@ -14,11 +14,21 @@ include_directories(${OpenCV_INCLUDE_DIRS})
 
 # Core library
 add_library(seam_carving_core
+    src/algorithms/seam_carving.cpp
+    src/algorithms/sobel.cpp
+    src/algorithms/energy_fuser.cpp
+
+    src/core/data.cpp
+
+    src/output/controllers.cpp
+
+    src/threads/display.cpp
+    src/threads/retarget.cpp
+
     src/utils/opencv.cpp
     src/utils/config.cpp
     src/utils/visual.cpp
-    src/threads/display.cpp
-    src/output/controllers.cpp
+    src/utils/frame_utils.cpp
 )
 
 target_link_libraries(seam_carving_core 

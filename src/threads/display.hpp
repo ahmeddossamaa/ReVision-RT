@@ -20,9 +20,6 @@ private:
     double target_fps = 60.0;
     std::chrono::microseconds frame_duration;
     
-    // Pre-allocated for pixel packing
-    cv::Mat temp_filtered;
-    
     // Performance tracking
     std::atomic<int> frames_rendered{0};
 
@@ -41,5 +38,4 @@ public:
 
 private:
     void run_loop();
-    cv::Mat pack_valid_pixels(const cv::Mat& frame);
 };
