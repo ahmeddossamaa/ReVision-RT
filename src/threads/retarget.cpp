@@ -22,39 +22,33 @@ void RetargetThread::stop() {
 
 void RetargetThread::run_loop() {
     while (running.load()) {
-        int current_width = shared_data.get_current_width();
-        if (current_width <= target_width) {
-            continue;
-        }
-        
-        remove_seam();
+        shared_data.wait_for_work();  // Sleep until work > 0
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        while (shared_data.has_work() && running.load()) {
+            shared_data.consume_work();  // Take one unit of work
+            
+            if (shared_data.get_current_width() > target_width) {
+                remove_seam();
+            }
+        }
     }
 }
 
 void RetargetThread::remove_seam() {
-    auto& packed_pixel_ptrs = const_cast<std::vector<std::vector<PixelCore*>>&>(
-        shared_data.get_packed_pixel_ptrs()
-    );
-    auto& validity = const_cast<std::vector<std::vector<bool>>&>(
-        shared_data.get_pixel_validity()
-    );
-    
+    // Step 1: Quickly grab copies and release mutex
+    auto pixel_ptrs_copy = shared_data.get_packed_pixel_ptrs();  // Quick copy
+    auto validity_copy = shared_data.get_pixel_validity();       // Quick copy
     int width = shared_data.get_current_width();
     int height = shared_data.get_current_height();
+    // Mutex released here!
     
-    if (width <= 1 || packed_pixel_ptrs.empty()) return;
+    // Step 2: Do expensive work on copies (no mutex held)
+    SeamCarving::calculate_energy_incremental(pixel_ptrs_copy, width, height);
+    SeamCarving::invalidate_seam(pixel_ptrs_copy, validity_copy, width, height);
     
-    // Use incremental energy calculation (christmas tree approach)
-    SeamCarving::calculate_energy_incremental(packed_pixel_ptrs, width, height);
-    
-    // Find and invalidate lowest energy seam
-    SeamCarving::invalidate_seam(packed_pixel_ptrs, validity, width, height);
-    
-    // Update system state
+    // Step 3: Quickly update results and release mutex
     shared_data.set_current_width(width - 1);
-    shared_data.update_pixel_validity(validity);
+    shared_data.update_pixel_validity(validity_copy);  // Quick update
     
     std::cout << "[Retarget] Removed seam, width: " << (width - 1) << std::endl;
 }

@@ -4,6 +4,8 @@
 #include <memory>
 #include <iostream>
 #include <mutex>
+#include <thread>
+#include <chrono>
 #include <opencv2/opencv.hpp>
 
 constexpr int MAX_WIDTH = 800;
@@ -58,6 +60,7 @@ private:
     std::vector<std::vector<float>> energy;
 
     mutable std::mutex data_mutex;
+    std::atomic<int> work_pending{0};
 public:
     SharedData();
     
@@ -102,6 +105,23 @@ public:
     void set_scene_changed(bool changed) { scene_changed.store(changed); }
     void set_carving_active(bool active) { carving_active.store(active); }
 
+    void add_work() { work_pending.fetch_add(1); }
+    
+    void set_work(int amount) { work_pending.store(amount); } 
+    
+    bool has_work() { return work_pending.load() > 0; }
+    
+    void consume_work() { 
+        if (work_pending.load() > 0) {
+            work_pending.fetch_sub(1);
+        }
+    }
+    
+    void wait_for_work() {
+        while (work_pending.load() == 0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
 private:
     void initialize_pixel_data(const cv::Mat& first_frame);
     void repack_frame();
