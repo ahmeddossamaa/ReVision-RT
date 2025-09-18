@@ -4,8 +4,8 @@
 
 class Sobel {
 public:
-    // Calculate Sobel edges and store in importance_base
-    static void calculate_sobel_energy(
+    // Calculate Sobel edges and store in importanceBase
+    static void calculateSobelEnergy(
         const cv::Mat& grayscale, 
         std::vector<std::vector<PixelCore>>& pixels
     );

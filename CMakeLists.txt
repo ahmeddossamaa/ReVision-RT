@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(SeamCarvingTests)
+project(SeamCarvingSystem)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -14,21 +14,31 @@ include_directories(${OpenCV_INCLUDE_DIRS})
 
 # Core library
 add_library(seam_carving_core
-    src/algorithms/seam_carving.cpp
+    # Algorithms
+    src/algorithms/seamCarving.cpp
     src/algorithms/sobel.cpp
-    src/algorithms/energy_fuser.cpp
+    src/algorithms/energyFuser.cpp
 
+    # Core data structures
     src/core/data.cpp
 
-    src/output/controllers.cpp
+    # Output controllers
+    src/output/camera.controller.cpp
+    src/output/video.controller.cpp
 
+    # Threading
     src/threads/display.cpp
     src/threads/retarget.cpp
 
+    # Utilities
     src/utils/opencv.cpp
     src/utils/config.cpp
     src/utils/visual.cpp
-    src/utils/frame_utils.cpp
+    src/utils/frameProcessor.cpp
+    src/utils/appRunner.cpp
+    src/utils/logger.cpp
+    src/seamCarvingApp.cpp
+    src/main.cpp
 )
 
 target_link_libraries(seam_carving_core 
@@ -36,37 +46,54 @@ target_link_libraries(seam_carving_core
     Threads::Threads
 )
 
-# Test executables
-add_executable(camera_test tests/camera_test.cpp)
-target_link_libraries(camera_test seam_carving_core)
+# Main application
+add_executable(seamCarvingApp src/main.cpp)
+target_link_libraries(seamCarvingApp seam_carving_core)
 
-add_executable(video_test tests/video_test.cpp)
-target_link_libraries(video_test seam_carving_core)
+# Test executables
+add_executable(cameraTest tests/cameraTest.cpp)
+target_link_libraries(cameraTest seam_carving_core)
+
+add_executable(videoTest tests/videoTest.cpp)
+target_link_libraries(videoTest seam_carving_core)
 
 # Build targets
+add_custom_target(run_app
+    COMMAND seamCarvingApp
+    DEPENDS seamCarvingApp
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    COMMENT "Running main seam carving application"
+)
+
 add_custom_target(test_camera
-    COMMAND camera_test
-    DEPENDS camera_test
+    COMMAND cameraTest
+    DEPENDS cameraTest
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     COMMENT "Running camera test"
 )
 
 add_custom_target(test_video
-    COMMAND video_test
-    DEPENDS video_test
+    COMMAND videoTest
+    DEPENDS videoTest
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     COMMENT "Running video test (searches data/ folder)"
 )
 
-add_custom_target(test_video_file
-    COMMAND echo "Usage: ./video_test path/to/video.mp4"
-    COMMENT "Run video test with specific file"
-)
-
 # Print usage info
 message(STATUS "")
-message(STATUS "Usage:")
+message(STATUS "Build Targets:")
+message(STATUS "  make seamCarvingApp        - Build main application")
+message(STATUS "  make cameraTest            - Build camera test")
+message(STATUS "  make videoTest             - Build video test")
+message(STATUS "")
+message(STATUS "Run Targets:")
+message(STATUS "  make run_app               - Run main application")
 message(STATUS "  make test_camera           - Test with camera")
 message(STATUS "  make test_video            - Test with videos in data/ folder")
-message(STATUS "  ./video_test video.mp4     - Test specific video file")
+message(STATUS "")
+message(STATUS "Direct Usage:")
+message(STATUS "  ./seamCarvingApp           - Main app with camera")
+message(STATUS "  ./cameraTest               - Camera test")
+message(STATUS "  ./videoTest                - Auto-find videos in data/")
+message(STATUS "  ./videoTest video.mp4 0.3  - Test specific video with 30% width")
 message(STATUS "")

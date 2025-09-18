@@ -1,54 +1,79 @@
 #include "retarget.hpp"
-#include "../algorithms/seam_carving.hpp"
-#include <iostream>
+#include "../algorithms/seamCarving.hpp"
+#include "../utils/frameProcessor.hpp"
 
 void RetargetThread::start() {
-    if (!running.load()) {
-        running.store(true);
-        worker_thread = std::thread(&RetargetThread::run_loop, this);
-        std::cout << "[Retarget] Started, target width: " << target_width << std::endl;
+    if (running.load()) {
+        Logger::warn("Thread already running", "Retarget");
+        return;
     }
+    
+    running.store(true);
+    workerThread = std::thread(&RetargetThread::runLoop, this);
+    Logger::info("Started, target width: " + std::to_string(targetWidth.load()), "Retarget");
 }
 
 void RetargetThread::stop() {
-    if (running.load()) {
-        running.store(false);
-        if (worker_thread.joinable()) {
-            worker_thread.join();
-        }
-        std::cout << "[Retarget] Stopped" << std::endl;
+    if (!running.load()) return;
+    
+    running.store(false);
+    if (workerThread.joinable()) {
+        workerThread.join();
     }
+    Logger::info("Stopped after removing " + std::to_string(seamsRemoved.load()) + " seams", "Retarget");
 }
 
-void RetargetThread::run_loop() {
+void RetargetThread::runLoop() {
     while (running.load()) {
-        shared_data.wait_for_work();  // Sleep until work > 0
-
-        while (shared_data.has_work() && running.load()) {
-            shared_data.consume_work();  // Take one unit of work
+        int currentWidth = sharedData.getWidth();
+        int target = targetWidth.load();
+        
+        if (currentWidth <= target) {
+            // Logger::info("Stopped after reaching " + std::to_string(currentWidth) + " - " + std::to_string(target), "Retarget");
             
-            if (shared_data.get_current_width() > target_width) {
-                remove_seam();
-            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            continue;
         }
+        
+        removeSeam();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 }
 
-void RetargetThread::remove_seam() {
-    // Step 1: Quickly grab copies and release mutex
-    auto pixel_ptrs_copy = shared_data.get_packed_pixel_ptrs();  // Quick copy
-    auto validity_copy = shared_data.get_pixel_validity();       // Quick copy
-    int width = shared_data.get_current_width();
-    int height = shared_data.get_current_height();
-    // Mutex released here!
+void RetargetThread::removeSeam() {
+    // Step 1: Get current data (quick copies with lock)
+    auto pixelPtrsCopy = sharedData.getPixelPtrs();
+    auto validityCopy = sharedData.getValidity();
+    int width = sharedData.getWidth();
+    int height = sharedData.getHeight();
+    
+    if (width <= 1 || height <= 1) {
+        Logger::warn("Cannot remove seam, dimensions too small", "Retarget");
+        return;
+    }
     
     // Step 2: Do expensive work on copies (no mutex held)
-    SeamCarving::calculate_energy_incremental(pixel_ptrs_copy, width, height);
-    SeamCarving::invalidate_seam(pixel_ptrs_copy, validity_copy, width, height);
+    SeamCarving::calculateEnergyIncremental(pixelPtrsCopy, width, height);
+    SeamCarving::invalidateSeam(pixelPtrsCopy, validityCopy, width, height);
     
-    // Step 3: Quickly update results and release mutex
-    shared_data.set_current_width(width - 1);
-    shared_data.update_pixel_validity(validity_copy);  // Quick update
+    // Step 3: Update shared data
+    sharedData.setWidth(width - 1);
     
-    std::cout << "[Retarget] Removed seam, width: " << (width - 1) << std::endl;
+    // Rebuild coordinate maps with new validity
+    FrameProcessor::rebuildCoordMaps(validityCopy, width - 1, height, 
+                                   sharedData.getMapX(), sharedData.getMapY(), sharedData.getRowWidths());
+    
+    // Update validity in shared data
+    {
+        std::lock_guard<std::mutex> guard(sharedData.getMutex());
+        Logger::warn("In mutex", "Retarget");
+        sharedData.getValidity() = validityCopy;
+    }
+    
+    seamsRemoved.fetch_add(1);
+    
+    if (seamsRemoved.load() % 10 == 0) {
+        Logger::debug("Removed " + std::to_string(seamsRemoved.load()) + " seams, width: " + 
+                     std::to_string(width - 1), "Retarget");
+    }
 }

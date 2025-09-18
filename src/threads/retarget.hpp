@@ -1,24 +1,31 @@
 #pragma once
 #include "../core/data.hpp"
+#include "../utils/logger.hpp"
 #include <thread>
 #include <atomic>
 
 class RetargetThread {
 private:
-    SharedData& shared_data;
-    std::thread worker_thread;
+    SharedData& sharedData;
+    std::thread workerThread;
     std::atomic<bool> running{false};
-    int target_width = 1200;
+    std::atomic<int> targetWidth{400};
+    
+    // Performance tracking
+    std::atomic<int> seamsRemoved{0};
     
 public:
-    RetargetThread(SharedData& data) : shared_data(data) {}
+    RetargetThread(SharedData& data) : sharedData(data) {}
     ~RetargetThread() { stop(); }
     
     void start();
     void stop();
-    void set_target_width(int width) { target_width = width; }
+    bool isRunning() const { return running.load(); }
+    void setTargetWidth(int width) { targetWidth.store(width); }
+    int getTargetWidth() const { return targetWidth.load(); }
+    int getSeamsRemoved() const { return seamsRemoved.load(); }
     
 private:
-    void run_loop();
-    void remove_seam();
+    void runLoop();
+    void removeSeam();
 };

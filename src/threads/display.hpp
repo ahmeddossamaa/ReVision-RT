@@ -2,40 +2,40 @@
 #include "../core/data.hpp"
 #include "../utils/opencv.hpp"
 #include "../output/controllers.hpp"
+#include "../utils/logger.hpp"
 #include <thread>
 #include <atomic>
 #include <chrono>
 #include <memory>
+#include "../utils/timer.hpp"
 
 class DisplayThread {
 private:
-    SharedData& shared_data;
+    SharedData& sharedData;
     OpenCV& camera;
-    std::thread worker_thread;
+    std::thread workerThread;
     std::atomic<bool> running{false};
     
-    std::unique_ptr<OutputController> output_controller;
+    std::unique_ptr<OutputController> outputController;
     
-    // Display settings
-    double target_fps = 60.0;
-    std::chrono::microseconds frame_duration;
+    double targetFps = 60.0;
+    std::chrono::microseconds frameDuration;
     
-    // Performance tracking
-    std::atomic<int> frames_rendered{0};
+    std::atomic<int> framesRendered{0};
 
 public:
-    DisplayThread(SharedData& data, OpenCV& camera_ref, std::unique_ptr<OutputController> controller);
+    DisplayThread(SharedData& data, OpenCV& cameraRef, std::unique_ptr<OutputController> controller);
     ~DisplayThread();
     
-    // Thread control
     void start();
     void stop();
-    bool is_running() const;
-    void set_fps(double fps);
+    bool isRunning() const { return running.load(); }
+    void setFps(double fps);
     
-    // Performance monitoring
-    int get_frames_rendered() const { return frames_rendered.load(); }
+    int getFramesRendered() const { return framesRendered.load(); }
+    double getActualFps() const;
+    double getAvgFrameTime() const;
 
 private:
-    void run_loop();
+    void runLoop();
 };
