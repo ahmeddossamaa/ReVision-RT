@@ -29,8 +29,10 @@ void Sobel::calculateSobelEnergy(
     
     for (int x = 0; x < maxX; ++x) {
         for (int y = 0; y < maxY; ++y) {
-            float sobelValue = sobelCombined.at<uchar>(y, x) / 255.0f;  // Normalize to 0-1
+            float sobelValue = sobelCombined.at<uchar>(y, x);  // Normalize to 0-1
+            pixels[x][y].energy = sobelValue;
             pixels[x][y].importanceBase = sobelValue;
+            pixels[x][y].importanceCurrent = sobelValue;
         }
     }
     

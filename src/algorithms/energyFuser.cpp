@@ -7,6 +7,7 @@ void EnergyFuser::fuseEnergy(
     float sobelWeight,
     float motionWeight
 ) {
+    Logger::info("EnergyFuser called for " + std::to_string(width) + "x" + std::to_string(height), "EnergyFuser");
     if (pixels.empty() || width <= 0 || height <= 0) {
         Logger::warn("Invalid input parameters", "EnergyFuser");
         return;

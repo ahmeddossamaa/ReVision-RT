@@ -50,6 +50,8 @@ void DisplayThread::runLoop() {
         {
             cv::Mat& original = sharedData.getInput();
             cv::Mat& packed = sharedData.getPacked();
+
+            // Logger::info("Packed frame size: " + std::to_string(packed.cols) + "x" + std::to_string(packed.rows), "Display");
             
             if (!original.empty() && !packed.empty()) {
                 outputController->renderFrame(original, packed);

@@ -15,7 +15,9 @@ void SeamCarving::calculateEnergyIncremental(
         
         for (int x = 0; x < width; ++x) {
             PixelCore* pixel = packedPixels[x][y];
-            if (!pixel || !pixel->energyDirty) continue;
+            // Logger::info("checking energy" + std::to_string(pixel->energy) + " - " + std::to_string(pixel->energyDirty), "SeamCarving");
+            // std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            // if (!pixel || !pixel->energyDirty) continue;
             
             anyDirtyInRow = true;
             float oldEnergy = pixel->energy;
@@ -26,15 +28,15 @@ void SeamCarving::calculateEnergyIncremental(
             pixel->energyDirty = false;
             
             // If energy changed significantly, mark 3 pixels below as dirty
-            const float energyThreshold = 0.001f;
-            if (std::abs(newEnergy - oldEnergy) > energyThreshold && y < height - 1) {
-                for (int dx = -1; dx <= 1; ++dx) {
-                    int childX = x + dx;
-                    if (childX >= 0 && childX < width && packedPixels[childX][y + 1]) {
-                        packedPixels[childX][y + 1]->energyDirty = true;
-                    }
-                }
-            }
+            // const float energyThreshold = 0.001f;
+            // if (std::abs(newEnergy - oldEnergy) > energyThreshold && y < height - 1) {
+            //     for (int dx = -1; dx <= 1; ++dx) {
+            //         int childX = x + dx;
+            //         if (childX >= 0 && childX < width && packedPixels[childX][y + 1]) {
+            //             packedPixels[childX][y + 1]->energyDirty = true;
+            //         }
+            //     }
+            // }
         }
         
         // Early termination: if no dirty pixels in this row, we're done

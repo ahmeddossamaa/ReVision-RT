@@ -38,20 +38,38 @@ void FrameProcessor::remapFrame(const cv::Mat& input, const cv::Mat& mapX, const
     cv::remap(input, output, mapX, mapY, cv::INTER_NEAREST);
 }
 
-void FrameProcessor::rebuildCoordMaps(const std::vector<std::vector<bool>>& validity, int width, int height, 
-                                    cv::Mat& mapX, cv::Mat& mapY, std::vector<int>& rowWidths) {
+void FrameProcessor::rebuildCoordMaps(
+    const std::vector<std::vector<bool>>& validity, 
+
+    int width, 
+    int height, 
+
+    cv::Mat& mapX, 
+    cv::Mat& mapY, 
+
+    std::vector<int>& rowWidths
+) {
     if (validity.empty() || width <= 0 || height <= 0) return;
     
     for (int y = 0; y < height; ++y) {
-        int writeX = 0;
-        for (int readX = 0; readX < width; ++readX) {
-            if (!validity[readX][y]) continue;
+        int outputCol = 0;
+        
+        // Fill valid coordinates
+        for (int inputCol = 0; inputCol < width; ++inputCol) {
+            if (!validity[inputCol][y]) continue;
             
-            mapX.at<float>(y, writeX) = readX;
-            mapY.at<float>(y, writeX) = y;
-            writeX++;
+            mapX.at<float>(y, outputCol) = inputCol;
+            mapY.at<float>(y, outputCol) = y;
+            outputCol++;
         }
-        rowWidths[y] = writeX;
+        
+        rowWidths[y] = outputCol;
+        
+        // Zero out the rest of the row
+        for (int remainingCol = outputCol; remainingCol < width; ++remainingCol) {
+            mapX.at<float>(y, remainingCol) = 0;
+            mapY.at<float>(y, remainingCol) = 0;
+        }
     }
     
     Logger::debug("Rebuilt coordinate maps for " + std::to_string(width) + "x" + std::to_string(height), "FrameProcessor");

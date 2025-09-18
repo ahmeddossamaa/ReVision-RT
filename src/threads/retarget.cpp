@@ -28,9 +28,8 @@ void RetargetThread::runLoop() {
         int currentWidth = sharedData.getWidth();
         int target = targetWidth.load();
         
+        // Logger::info("Reaching " + std::to_string(currentWidth) + " - " + std::to_string(target), "Retarget");
         if (currentWidth <= target) {
-            // Logger::info("Stopped after reaching " + std::to_string(currentWidth) + " - " + std::to_string(target), "Retarget");
-            
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
             continue;
         }
@@ -51,6 +50,18 @@ void RetargetThread::removeSeam() {
         Logger::warn("Cannot remove seam, dimensions too small", "Retarget");
         return;
     }
+
+    // for (int x = 0; x < width && x < pixelPtrsCopy.size(); ++x) {
+    //     for (int y = 0; y < height && y < pixelPtrsCopy[x].size(); ++y) {
+    //         if (pixelPtrsCopy[x][y]) {
+    //             pixelPtrsCopy[x][y]->energy = 0.5f;  // Force some energy
+    //             pixelPtrsCopy[x][y]->importanceBase = 0.5f;  // Force some energy
+    //             pixelPtrsCopy[x][y]->importanceCurrent = 0.5f;  // Force some energy
+    //         }
+    //     }
+    // }
+
+    // Logger::info("Forced energy to 0.5 for all pixels", "Retarget");
     
     // Step 2: Do expensive work on copies (no mutex held)
     SeamCarving::calculateEnergyIncremental(pixelPtrsCopy, width, height);
@@ -60,13 +71,17 @@ void RetargetThread::removeSeam() {
     sharedData.setWidth(width - 1);
     
     // Rebuild coordinate maps with new validity
-    FrameProcessor::rebuildCoordMaps(validityCopy, width - 1, height, 
-                                   sharedData.getMapX(), sharedData.getMapY(), sharedData.getRowWidths());
+    FrameProcessor::rebuildCoordMaps(validityCopy, width - 1, height, sharedData.getMapX(), sharedData.getMapY(), sharedData.getRowWidths());
+
+    // After rebuildCoordMaps in retarget thread
+    Logger::debug("Row 0 width: " + std::to_string(sharedData.getRowWidths()[0]) + 
+                ", mapX[0][0]: " + std::to_string(sharedData.getMapX().at<float>(0,0)) +
+                ", mapX[0][500]: " + std::to_string(sharedData.getMapX().at<float>(0,500)), "Retarget");
     
     // Update validity in shared data
     {
         std::lock_guard<std::mutex> guard(sharedData.getMutex());
-        Logger::warn("In mutex", "Retarget");
+        // Logger::warn("In mutex", "Retarget");
         sharedData.getValidity() = validityCopy;
     }
     

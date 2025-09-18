@@ -4,6 +4,7 @@
 #include "../threads/retarget.hpp"
 #include "../utils/frameProcessor.hpp"
 #include "../algorithms/sobel.hpp"
+#include "../algorithms/energyFuser.hpp"
 #include "../utils/opencv.hpp"
 #include "../utils/logger.hpp"
 #include <iostream>
@@ -29,7 +30,10 @@ int AppRunner::run(std::unique_ptr<OutputController> controller, bool isCamera, 
     sharedData.getInput() = scaled;
     
     FrameProcessor::convertToGray(scaled, sharedData.getGray());
+    
     Sobel::calculateSobelEnergy(sharedData.getGray(), sharedData.getPixels());
+    EnergyFuser::fuseEnergy(sharedData.getPixels(), scaled.cols, scaled.rows);
+    
     FrameProcessor::buildCoordMaps(scaled.size(), sharedData.getMapX(), sharedData.getMapY());
     FrameProcessor::remapFrame(scaled, sharedData.getMapX(), sharedData.getMapY(), sharedData.getPacked());
     

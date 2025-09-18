@@ -7,7 +7,7 @@ public:
     static void fuseEnergy(
         std::vector<std::vector<PixelCore>>& pixels,
         int width, int height,
-        float sobelWeight = 0.7f,
-        float motionWeight = 0.3f
+        float sobelWeight = 1.0f,
+        float motionWeight = 0.0f
     );
 };
