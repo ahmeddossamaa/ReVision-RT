@@ -10,7 +10,7 @@
 #include <iostream>
 #include <thread>
 
-int AppRunner::run(std::unique_ptr<OutputController> controller, bool isCamera, const std::string& videoPath) {
+int AppRunner::run(std::unique_ptr<OutputController> controller, bool isCamera, const float widthRatio, const std::string& videoPath) {
     if (!controller) return 1;
     
     OpenCV source;
@@ -39,6 +39,12 @@ int AppRunner::run(std::unique_ptr<OutputController> controller, bool isCamera, 
     
     DisplayThread display(sharedData, source, std::move(controller));
     RetargetThread retarget(sharedData);
+
+    // In videoTest.cpp after creating retarget thread
+    float targetRatio = widthRatio; // This comes from command line
+    int originalWidth = scaled.cols;
+    int targetWidth = static_cast<int>(originalWidth * targetRatio);
+    retarget.setTargetWidth(targetWidth);
     
     display.start();
     retarget.start();

@@ -45,7 +45,7 @@ bool testVideo(const std::string& videoPath, float widthRatio) {
     Logger::info("Testing: " + videoPath + " (ratio: " + std::to_string(widthRatio) + ")", "VideoTest");
     
     auto controller = std::make_unique<VideoTestController>();
-    int result = AppRunner::run(std::move(controller), false, videoPath);
+    int result = AppRunner::run(std::move(controller), false, widthRatio, videoPath);
     
     if (result != 0) {
         Logger::error("Failed to test video: " + videoPath, "VideoTest");

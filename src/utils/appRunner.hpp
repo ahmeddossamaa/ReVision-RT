@@ -8,6 +8,7 @@ public:
     static int run(
         std::unique_ptr<OutputController> controller, 
         bool isCamera = true, 
+        const float widthRatio = 0.75f,
         const std::string& videoPath = ""
     );
 };
