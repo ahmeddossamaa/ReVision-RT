@@ -14,10 +14,10 @@ Real-time content-aware video resizing system that removes pixel "seams" while p
 - ✅ **Frame scaling**: Dynamic input scaling with `scale_frame_if_needed()` utility
 - ✅ **SharedData initialization**: Dynamic array sizing based on first frame
 - ✅ **Seam carving algorithm**: Forward energy + dynamic programming implementation
-- ✅ **Christmas tree optimization**: Incremental energy recalculation using `energyDirty` flags
-- ✅ **Basic energy calculation**: Sobel edge detection + energy fusion
-- ✅ **Thread synchronization**: Mutex protection for race condition prevention
 - ✅ **Real-time seam removal**: Working retarget thread with proper invalidation
+- ✅ **Coordinate remapping**: Left-packed pixel arrangement after seam removal
+- ✅ **Packed pixel arrays**: Synchronized rebuilding with coordinate maps
+- ✅ **Forward energy calculation**: Proper 3-path cost evaluation with factored common costs
 - 🔄 **Motion detection thread**: Data structures ready, algorithm pending
 - ❌ **VR integration**: Future goal, not started
 
@@ -35,7 +35,7 @@ Main Thread (camera/video input coordination)
 - **Dynamic heap allocation**: Arrays sized to actual input frame dimensions
 - **First frame initialization**: PixelCore array created when first frame arrives
 - **Mutex protection**: Thread-safe access to shared data structures
-- **Pointer-based packing**: `current_packed_pixel_ptrs` points to original `pixels` array
+- **Synchronized rebuilding**: Both coordinate maps and packed pixels rebuilt together
 
 #### Data Flow Architecture
 ```
@@ -44,61 +44,69 @@ Camera/Video Input
 SharedData.update_original_frame()
   ↓ (automatic grayscale conversion)
   ↓ (repack_frame with pointer arrays)
-Display Thread ← reads packed RGB
+Display Thread ← reads packed RGB (cropped to current width)
 Retarget Thread ← reads packed PixelCore pointers
-  ↓ (christmas tree energy calculation)
-  ↓ (seam invalidation)
+  ↓ (forward energy calculation with 3-path optimization)
+  ↓ (seam invalidation + coordinate rebuilding)
 SharedData.update_pixel_validity()
-  ↓ (triggers repack)
+  ↓ (triggers synchronized rebuild of maps and pointers)
 Display Thread ← shows narrower result
 ```
 
 #### Seam Carving Implementation
-- **Forward energy calculation**: Cost-based seam evaluation
-- **Bottom-up seam finding**: Start from minimum energy in last row
-- **Pointer chaining**: `seam_up`/`seam_down` links for seam tracking
-- **Christmas tree optimization**: Only recalculate energy where needed
-- **Coordinate tracking**: Each PixelCore knows its `original_x/y`
+- **Forward energy calculation**: 3-path cost evaluation with factored common terms
+- **Bottom-up DP energy**: Proper dependency order for dynamic programming
+- **Top-down seam finding**: Start from minimum energy, follow optimal path
+- **On-the-fly invalidation**: No seam storage, direct pixel invalidation during traversal
+- **Coordinate rebuilding**: Synchronized update of both visual and algorithmic data structures
 
 ### Key Design Philosophy
 
 #### Performance & Correctness Balance
 - **Thread safety via mutex**: Simple `std::mutex` protection over complex lock-free designs
-- **Christmas tree energy**: Massive computation savings on incremental updates
+- **Synchronized rebuilding**: Single function handles both coordinate maps and packed pixels
 - **Dynamic sizing**: Arrays fit actual content, not hardcoded maximums
-- **Reasonable optimization**: Focus on algorithmic improvements over micro-optimizations
+- **User-configurable targets**: Width reduction percentage from command line
 
 #### Simplicity Over Engineering
 - **Strategy pattern only where needed**: OutputController for different display modes
 - **Direct function calls**: No overcomplicated observer patterns
 - **Single scaling point**: `scale_frame_if_needed()` utility handles all input scaling
 - **Clear separation**: RGB for display, PixelCore for algorithms, grayscale for motion
+- **Phase separation**: Distinct energy calculation, seam finding, and invalidation phases
 
 ### Current Working Features
 
 #### Real-time Seam Carving
 - **Camera test**: Live camera feed with real-time seam removal
-- **Video test**: Video file playback with progressive width reduction
-- **Dynamic windows**: Display windows resize based on content
+- **Video test**: Video file playback with user-specified width reduction percentage
+- **Dynamic windows**: Display windows show actual carved result
 - **Performance monitoring**: Frame counting and timing statistics
+- **Configurable targeting**: Command-line width ratio control
 
 #### Energy Calculation System
-- **Sobel edge detection**: Base importance calculation on first frame
-- **Energy fusion**: Combines multiple energy sources (ready for motion data)
-- **Incremental updates**: Christmas tree approach for efficient recalculation
-- **Forward energy**: Cost-based seam evaluation for better results
+- **Forward energy**: 3-path cost evaluation (seam from top-left, top-center, top-right)
+- **Factored common costs**: `|left - right|` extracted as common factor
+- **Bottom-up DP**: Proper dependency order for energy accumulation
+- **Coordinate tracking**: Each PixelCore knows its `originalX/Y` for invalidation
+
+#### Coordinate Management
+- **Left-packed arrangement**: Valid pixels packed to left, invalid skipped entirely
+- **Synchronized rebuilding**: Maps and pointers updated together for consistency
+- **Row-wise validity**: Each row can have different valid width after seam removal
+- **Display cropping**: Show only valid pixels, hide invalid/removed areas
 
 ### Known Issues & Limitations
 
 #### Current Problems
-- **Target width calculation**: Must be set based on scaled frame size, not original
 - **Motion thread missing**: Only static Sobel energy, no temporal information
-- **Large video handling**: 6000px videos get heavily downscaled
+- **Video playback timing**: Needs proper FPS throttling for accurate playback speed
+- **Christmas tree optimization**: Not yet implemented for incremental energy updates
 
 #### Architecture Considerations
 - **Memory usage**: ~12-14MB per frame for medium resolution video
 - **Thread coordination**: Mutex-based, could explore lock-free alternatives later
-- **Energy threshold tuning**: Christmas tree propagation sensitivity needs adjustment
+- **Target width calculation**: User-configurable percentage working correctly
 
 ### Integration Points for Future Development
 
@@ -106,7 +114,7 @@ Display Thread ← shows narrower result
 - Read `SharedData.get_grayscale_frame()`
 - Calculate optical flow between frames
 - Update `PixelCore.importance_current` with motion boost
-- Trigger energy recalculation via `energyDirty` flags
+- Integrate with forward energy calculation for motion-aware seam selection
 
 #### VR Integration (Future)
 - Replace OpenCV windows with VR framework calls
@@ -114,25 +122,31 @@ Display Thread ← shows narrower result
 - Optimize for 90/120fps VR requirements
 - Add VRController to strategy pattern
 
+#### Christmas Tree Optimization
+- Track `energyDirty` flags properly
+- Implement incremental energy recalculation
+- Propagate energy changes only where needed
+
 ### Context for Future Development
 
 #### Decisions That Worked
 - **Dynamic initialization**: Much better than hardcoded MAX_WIDTH/HEIGHT
-- **Christmas tree optimization**: Massive performance improvement over full recalculation
-- **Pointer-based packing**: Avoids 83MB copies while maintaining data consistency
-- **Mutex over lock-free**: Simple, correct, and fast enough for current needs
-- **Forward energy**: Better seam quality than backward energy
+- **Synchronized rebuilding**: Prevents coordinate/pointer mismatches
+- **Forward energy factoring**: Clean mathematical formulation with common cost separation
+- **Phase separation**: Clear distinction between energy calculation, seam finding, removal
+- **User-configurable targets**: Command-line percentage control for flexible testing
 
 #### Lessons Learned
 - **Scale early, scale once**: Input scaling at single choke point prevents coordinate confusion
-- **Debug data flow systematically**: Empty matrices were traced from camera → SharedData → display
-- **Thread timing matters**: `should_process_frame()` can block data flow if too restrictive
-- **Target setting context**: Set targets based on actual processed data, not raw input
+- **Rebuild together or not at all**: Coordinate maps and packed pixels must stay synchronized
+- **Bottom-up DP**: Energy calculation needs proper dependency order
+- **Const correctness**: Pointer arrays need non-const access to source data
+- **Width management**: Array sizes must match logical width for algorithm correctness
 
 #### Performance Reality Checks
-- **Memory allocation patterns**: 12MB per frame is acceptable for VR hardware
+- **Memory allocation patterns**: 12MB per frame acceptable for VR hardware
 - **Mutex contention**: Current usage doesn't show performance impact
-- **Christmas tree efficiency**: Saves 75-90% energy recalculation time
+- **Synchronized rebuilding**: Single-function approach prevents inconsistencies
 - **Thread scaling**: Current 3-thread model handles real-time processing well
 
 ### Communication Style & Preferences
