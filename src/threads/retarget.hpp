@@ -9,7 +9,7 @@ private:
     SharedData& sharedData;
     std::thread workerThread;
     std::atomic<bool> running{false};
-    std::atomic<int> targetWidth{400};
+    std::atomic<int> targetWidth{550};
     
     // Performance tracking
     std::atomic<int> seamsRemoved{0};

@@ -40,37 +40,83 @@ void FrameProcessor::remapFrame(const cv::Mat& input, const cv::Mat& mapX, const
 
 void FrameProcessor::rebuildCoordMaps(
     const std::vector<std::vector<bool>>& validity, 
-
     int width, 
     int height, 
-
     cv::Mat& mapX, 
     cv::Mat& mapY, 
-
     std::vector<int>& rowWidths
 ) {
     if (validity.empty() || width <= 0 || height <= 0) return;
     
+    cv::Mat newMapX = mapX.clone();
+    cv::Mat newMapY = mapY.clone();
+    std::vector<int> newRowWidths = rowWidths;
+    
+    newMapX.setTo(-1);
+    newMapY.setTo(-1);
+    
     for (int y = 0; y < height; ++y) {
         int outputCol = 0;
         
-        // Fill valid coordinates
-        for (int inputCol = 0; inputCol < width; ++inputCol) {
+        for (int inputCol = 0; inputCol < static_cast<int>(validity.size()) && inputCol < width; ++inputCol) {
             if (!validity[inputCol][y]) continue;
             
-            mapX.at<float>(y, outputCol) = inputCol;
-            mapY.at<float>(y, outputCol) = y;
-            outputCol++;
+            if (outputCol < width) {
+                newMapX.at<float>(y, outputCol) = static_cast<float>(inputCol);
+                newMapY.at<float>(y, outputCol) = static_cast<float>(y);
+                outputCol++;
+            }
         }
         
-        rowWidths[y] = outputCol;
-        
-        // Zero out the rest of the row
-        for (int remainingCol = outputCol; remainingCol < width; ++remainingCol) {
-            mapX.at<float>(y, remainingCol) = 0;
-            mapY.at<float>(y, remainingCol) = 0;
-        }
+        newRowWidths[y] = outputCol;
     }
     
+    mapX = newMapX;
+    mapY = newMapY;
+    rowWidths = newRowWidths;
+    
     Logger::debug("Rebuilt coordinate maps for " + std::to_string(width) + "x" + std::to_string(height), "FrameProcessor");
+}
+
+void FrameProcessor::rebuildMaps(
+    const std::vector<std::vector<bool>>& validity,
+    std::vector<std::vector<PixelCore>>& pixels,
+    std::vector<std::vector<PixelCore*>>& packedPixels,
+    int width, int height, 
+    cv::Mat& mapX, cv::Mat& mapY, 
+    std::vector<int>& rowWidths) {
+    
+    if (validity.empty() || width <= 0 || height <= 0) return;
+    
+    cv::Mat newMapX = mapX.clone();
+    cv::Mat newMapY = mapY.clone();
+    std::vector<int> newRowWidths = rowWidths;
+    std::vector<std::vector<PixelCore*>> newPackedPixels(width, std::vector<PixelCore*>(height, nullptr));
+    
+    newMapX.setTo(-1);
+    newMapY.setTo(-1);
+    
+    for (int y = 0; y < height; ++y) {
+        int outputCol = 0;
+        
+        for (int inputCol = 0; inputCol < static_cast<int>(validity.size()) && inputCol < static_cast<int>(pixels.size()); ++inputCol) {
+            if (!validity[inputCol][y]) continue;
+            
+            if (outputCol < width) {
+                newMapX.at<float>(y, outputCol) = static_cast<float>(inputCol);
+                newMapY.at<float>(y, outputCol) = static_cast<float>(y);
+                newPackedPixels[outputCol][y] = &pixels[inputCol][y];
+                outputCol++;
+            }
+        }
+        
+        newRowWidths[y] = outputCol;
+    }
+    
+    mapX = newMapX;
+    mapY = newMapY;
+    rowWidths = newRowWidths;
+    packedPixels = newPackedPixels;
+    
+    Logger::debug("Rebuilt maps for " + std::to_string(width) + "x" + std::to_string(height), "FrameProcessor");
 }

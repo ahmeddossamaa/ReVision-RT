@@ -1,21 +1,22 @@
 #pragma once
 #include "../core/data.hpp"
+#include <vector>
 
 class SeamCarving {
 public:
-    // Initial full energy calculation
+    // Calculate DP energy (bottom-up) for all pixels
     static void calculateEnergy(
         std::vector<std::vector<PixelCore*>>& packedPixels,
         int width, int height
     );
     
-    // Incremental energy calculation using christmas tree approach
+    // Incremental energy calculation (christmas tree optimization - TODO)
     static void calculateEnergyIncremental(
         std::vector<std::vector<PixelCore*>>& packedPixels,
         int width, int height
     );
     
-    // Find seam and invalidate pixels + mark adjacent as dirty
+    // Combined: calculate energy + find seam + remove it
     static void invalidateSeam(
         std::vector<std::vector<PixelCore*>>& packedPixels,
         std::vector<std::vector<bool>>& pixelValidity,
@@ -23,6 +24,7 @@ public:
     );
 
 private:
+    // Calculate forward energy for a single pixel
     static float calculateForwardEnergyForPixel(
         const std::vector<std::vector<PixelCore*>>& packedPixels,
         int x, int y, int width, int height

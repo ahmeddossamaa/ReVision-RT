@@ -50,11 +50,18 @@ void DisplayThread::runLoop() {
         {
             cv::Mat& original = sharedData.getInput();
             cv::Mat& packed = sharedData.getPacked();
+            std::vector<int>& rowWidths = sharedData.getRowWidths();
+
+            int minWidth = *std::min_element(rowWidths.begin(), rowWidths.end());
+            
+            // Crop to show only valid pixels
+            cv::Rect cropRect(0, 0, minWidth, packed.rows);
+            cv::Mat croppedPacked = packed(cropRect);
 
             // Logger::info("Packed frame size: " + std::to_string(packed.cols) + "x" + std::to_string(packed.rows), "Display");
             
             if (!original.empty() && !packed.empty()) {
-                outputController->renderFrame(original, packed);
+                outputController->renderFrame(original, croppedPacked);
             }
             
             if (!outputController->handleEvents()) {
