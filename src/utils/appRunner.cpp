@@ -5,6 +5,7 @@
 #include "../utils/frameProcessor.hpp"
 #include "../algorithms/sobel.hpp"
 #include "../algorithms/energyFuser.hpp"
+#include "../algorithms/advancedEnergyFuser.hpp"  // NEW
 #include "../utils/opencv.hpp"
 #include "../utils/logger.hpp"
 #include <iostream>
@@ -15,14 +16,14 @@ int AppRunner::run(std::unique_ptr<OutputController> controller, bool isCamera, 
     
     OpenCV source;
     if (isCamera) {
-        if (!source.init_camera(0)) return 1;  // Use existing method
+        if (!source.init_camera(0)) return 1;
     } else {
-        if (!source.init_video(videoPath)) return 1;  // Use existing method
+        if (!source.init_video(videoPath)) return 1;
     }
     
-    if (!source.get_next_frame()) return 1;  // Use existing method
+    if (!source.get_next_frame()) return 1;
     
-    cv::Mat scaled = FrameProcessor::scaleFrame(source.get_current_frame());  // Use existing method
+    cv::Mat scaled = FrameProcessor::scaleFrame(source.get_current_frame());
     if (scaled.empty()) return 1;
     
     SharedData sharedData;
@@ -31,7 +32,25 @@ int AppRunner::run(std::unique_ptr<OutputController> controller, bool isCamera, 
     
     FrameProcessor::convertToGray(scaled, sharedData.getGray());
     
+    // NEW: Generate baseline importance on first frame
+    static bool firstFrame = true;
+    if (firstFrame) {
+        Logger::info("Generating baseline importance maps (first frame only)...", "AppRunner");
+        
+        cv::Mat baselineMap;
+        AdvancedEnergyFuser::generateBaselineImportance(scaled, baselineMap);
+        
+        // Store baseline in SharedData (you'll need to add this)
+        // For now, just use it directly
+        
+        firstFrame = false;
+        Logger::info("Baseline importance generation completed", "AppRunner");
+    }
+    
+    // Use existing Sobel for now, but calculate current frame Sobel
     Sobel::calculateSobelEnergy(sharedData.getGray(), sharedData.getPixels());
+    
+    // For now, use existing EnergyFuser - later replace with AdvancedEnergyFuser
     EnergyFuser::fuseEnergy(sharedData.getPixels(), scaled.cols, scaled.rows);
     
     FrameProcessor::buildCoordMaps(scaled.size(), sharedData.getMapX(), sharedData.getMapY());
@@ -40,8 +59,7 @@ int AppRunner::run(std::unique_ptr<OutputController> controller, bool isCamera, 
     DisplayThread display(sharedData, source, std::move(controller));
     RetargetThread retarget(sharedData);
 
-    // In videoTest.cpp after creating retarget thread
-    float targetRatio = widthRatio; // This comes from command line
+    float targetRatio = widthRatio;
     int originalWidth = scaled.cols;
     int targetWidth = static_cast<int>(originalWidth * targetRatio);
     retarget.setTargetWidth(targetWidth);
@@ -50,14 +68,14 @@ int AppRunner::run(std::unique_ptr<OutputController> controller, bool isCamera, 
     retarget.start();
     
     while (display.isRunning()) {
-        if (!source.should_process_frame()) {  // Use existing method
+        if (!source.should_process_frame()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
             continue;
         }
         
-        if (!source.get_next_frame()) break;  // Use existing method
+        if (!source.get_next_frame()) break;
         
-        cv::Mat scaled = FrameProcessor::scaleFrame(source.get_current_frame());  // Use existing method
+        cv::Mat scaled = FrameProcessor::scaleFrame(source.get_current_frame());
         if (scaled.empty()) continue;
         
         sharedData.getInput() = scaled;
