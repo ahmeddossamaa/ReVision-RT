@@ -1,5 +1,4 @@
 #include "../src/utils/appRunner.hpp"
-#include "../src/output/camera.controller.hpp"
 #include "../src/utils/logger.hpp"
 
 int main(int argc, char* argv[]) {
@@ -9,13 +8,12 @@ int main(int argc, char* argv[]) {
     
         if (argc >= 2) {
             widthRatio = std::stof(argv[1]);
-            widthRatio = std::clamp(widthRatio, 0.1f, 1.0f);
+            widthRatio = std::max(0.1f, std::min(1.0f, widthRatio));
         }
         
         Logger::info("Camera test with width ratio: " + std::to_string(widthRatio), "CameraTest");
         
-        auto controller = std::make_unique<CameraTestController>();
-        int result = AppRunner::run(std::move(controller), true, widthRatio);
+        int result = AppRunner::run(true, widthRatio);
         
         if (result != 0) {
             Logger::error("Camera test failed", "CameraTest");

@@ -1,5 +1,4 @@
 #include "../src/utils/appRunner.hpp"
-#include "../src/output/video.controller.hpp"
 #include "../src/utils/logger.hpp"
 #include <iostream>
 #include <filesystem>
@@ -44,8 +43,7 @@ void printUsage(const char* programName) {
 bool testVideo(const std::string& videoPath, float widthRatio) {
     Logger::info("Testing: " + videoPath + " (ratio: " + std::to_string(widthRatio) + ")", "VideoTest");
     
-    auto controller = std::make_unique<VideoTestController>();
-    int result = AppRunner::run(std::move(controller), false, widthRatio, videoPath);
+    int result = AppRunner::run(false, widthRatio, videoPath);
     
     if (result != 0) {
         Logger::error("Failed to test video: " + videoPath, "VideoTest");

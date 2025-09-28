@@ -104,3 +104,7 @@ void OpenCV::release() {
     initialized.store(false);
     std::cout << "[OpenCV] Released camera/video source" << std::endl;
 }
+
+void OpenCV::reset() {
+    cap.set(cv::CAP_PROP_POS_FRAMES, 0);
+}

@@ -22,9 +22,8 @@ add_library(seam_carving_core
     # Core data structures
     src/core/data.cpp
 
-    # Output controllers
-    src/output/camera.controller.cpp
-    src/output/video.controller.cpp
+    # Output display (simplified)
+    src/output/displayManager.cpp
 
     # Threading
     src/threads/display.cpp

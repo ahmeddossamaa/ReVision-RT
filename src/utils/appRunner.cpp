@@ -10,19 +10,17 @@
 #include <iostream>
 #include <thread>
 
-int AppRunner::run(std::unique_ptr<OutputController> controller, bool isCamera, const float widthRatio, const std::string& videoPath) {
-    if (!controller) return 1;
-    
+int AppRunner::run(bool isCamera, const float widthRatio, const std::string& videoPath) {
     OpenCV source;
     if (isCamera) {
-        if (!source.init_camera(0)) return 1;  // Use existing method
+        if (!source.init_camera(0)) return 1;
     } else {
-        if (!source.init_video(videoPath)) return 1;  // Use existing method
+        if (!source.init_video(videoPath)) return 1;
     }
     
-    if (!source.get_next_frame()) return 1;  // Use existing method
+    if (!source.get_next_frame()) return 1;
     
-    cv::Mat scaled = FrameProcessor::scaleFrame(source.get_current_frame());  // Use existing method
+    cv::Mat scaled = FrameProcessor::scaleFrame(source.get_current_frame());
     if (scaled.empty()) return 1;
     
     SharedData sharedData;
@@ -30,6 +28,7 @@ int AppRunner::run(std::unique_ptr<OutputController> controller, bool isCamera, 
     sharedData.getInput() = scaled;
     
     FrameProcessor::convertToGray(scaled, sharedData.getGray());
+    sharedData.getPreviousGray() = sharedData.getGray().clone();
     
     Sobel::calculateSobelEnergy(sharedData.getGray(), sharedData.getPixels());
     EnergyFuser::fuseEnergy(sharedData.getPixels(), scaled.cols, scaled.rows);
@@ -37,11 +36,10 @@ int AppRunner::run(std::unique_ptr<OutputController> controller, bool isCamera, 
     FrameProcessor::buildCoordMaps(scaled.size(), sharedData.getMapX(), sharedData.getMapY());
     FrameProcessor::remapFrame(scaled, sharedData.getMapX(), sharedData.getMapY(), sharedData.getPacked());
     
-    DisplayThread display(sharedData, source, std::move(controller));
+    DisplayThread display(sharedData, source);
     RetargetThread retarget(sharedData);
 
-    // In videoTest.cpp after creating retarget thread
-    float targetRatio = widthRatio; // This comes from command line
+    float targetRatio = widthRatio;
     int originalWidth = scaled.cols;
     int targetWidth = static_cast<int>(originalWidth * targetRatio);
     retarget.setTargetWidth(targetWidth);
@@ -50,18 +48,31 @@ int AppRunner::run(std::unique_ptr<OutputController> controller, bool isCamera, 
     retarget.start();
     
     while (display.isRunning()) {
-        if (!source.should_process_frame()) {  // Use existing method
+        if (!source.should_process_frame()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
             continue;
         }
         
-        if (!source.get_next_frame()) break;  // Use existing method
+        if (!source.get_next_frame()) {
+            source.reset();
+            continue;
+        }
         
-        cv::Mat scaled = FrameProcessor::scaleFrame(source.get_current_frame());  // Use existing method
+        cv::Mat scaled = FrameProcessor::scaleFrame(source.get_current_frame());
         if (scaled.empty()) continue;
         
-        sharedData.getInput() = scaled;
-        FrameProcessor::convertToGray(scaled, sharedData.getGray());
+        sharedData.incrementFrameCounter();
+        
+        {
+            std::lock_guard<std::mutex> lock(sharedData.getDataMutex());
+            sharedData.getInput() = scaled;
+            FrameProcessor::convertToGray(scaled, sharedData.getGray());
+        }
+        
+        int frameCount = sharedData.getFrameCounter();
+        sharedData.updateMotionMap();
+        sharedData.updateEnergyFromMotion();
+        
         FrameProcessor::remapFrame(scaled, sharedData.getMapX(), sharedData.getMapY(), sharedData.getPacked());
     }
     

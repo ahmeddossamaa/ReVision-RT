@@ -42,4 +42,5 @@ public:
     
     // Cleanup
     void release();
+    void reset();
 };

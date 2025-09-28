@@ -1,13 +1,12 @@
 #pragma once
 #include "../core/data.hpp"
 #include "../utils/opencv.hpp"
-#include "../output/controllers.hpp"
+#include "../output/displayManager.hpp"
 #include "../utils/logger.hpp"
 #include <thread>
 #include <atomic>
 #include <chrono>
 #include <memory>
-#include "../utils/timer.hpp"
 
 class DisplayThread {
 private:
@@ -16,15 +15,14 @@ private:
     std::thread workerThread;
     std::atomic<bool> running{false};
     
-    std::unique_ptr<OutputController> outputController;
+    DisplayManager displayManager;
     
     double targetFps = 60.0;
     std::chrono::microseconds frameDuration;
-    
     std::atomic<int> framesRendered{0};
 
 public:
-    DisplayThread(SharedData& data, OpenCV& cameraRef, std::unique_ptr<OutputController> controller);
+    DisplayThread(SharedData& data, OpenCV& cameraRef);
     ~DisplayThread();
     
     void start();

@@ -15,13 +15,23 @@ constexpr int MAX_HEIGHT = 450;
 class SharedData {
 private:
     cv::Mat input, gray, packed;
+    cv::Mat previousGray;
+    cv::Mat motionMap;
+    
     std::vector<std::vector<PixelCore>> pixels;
     std::vector<std::vector<PixelCore*>> pixelPtrs;
     std::vector<std::vector<bool>> validity;
+    
     cv::Mat mapX, mapY;
     std::vector<int> rowWidths;
+    
     std::atomic<int> width{MAX_WIDTH}, height{MAX_HEIGHT};
-    mutable std::mutex lock;
+    
+    mutable std::mutex dataLock;
+    mutable std::mutex seamOperationsLock;
+    
+    std::atomic<bool> needsRevalidation{false};
+    std::atomic<int> frameCounter{0};
 
 public:
     void allocate(int w, int h);
@@ -29,10 +39,12 @@ public:
     cv::Mat& getInput() { return input; }
     cv::Mat& getGray() { return gray; }
     cv::Mat& getPacked() { return packed; }
+    cv::Mat& getPreviousGray() { return previousGray; }
+    cv::Mat& getMotionMap() { return motionMap; }
     
-    cv::Mat getInput() const { std::lock_guard<std::mutex> guard(lock); return input.clone(); }
-    cv::Mat getGray() const { std::lock_guard<std::mutex> guard(lock); return gray.clone(); }
-    cv::Mat getPacked() const { std::lock_guard<std::mutex> guard(lock); return packed.clone(); }
+    cv::Mat getInput() const { std::lock_guard<std::mutex> guard(dataLock); return input.clone(); }
+    cv::Mat getGray() const { std::lock_guard<std::mutex> guard(dataLock); return gray.clone(); }
+    cv::Mat getPacked() const { std::lock_guard<std::mutex> guard(dataLock); return packed.clone(); }
     
     auto& getPixels() { return pixels; }
     auto& getPixelPtrs() { return pixelPtrs; }
@@ -44,14 +56,23 @@ public:
     
     cv::Mat& getMapX() { return mapX; }
     cv::Mat& getMapY() { return mapY; }
-    
     std::vector<int>& getRowWidths() { return rowWidths; }
     
     int getWidth() const { return width.load(); }
     int getHeight() const { return height.load(); }
-    
     void setWidth(int w) { width.store(w); }
     void setHeight(int h) { height.store(h); }
-
-    std::mutex& getMutex() { return lock; }
+    
+    void setNeedsRevalidation(bool value) { needsRevalidation.store(value); }
+    
+    int getFrameCounter() const { return frameCounter.load(); }
+    void incrementFrameCounter() { frameCounter.fetch_add(1); }
+    
+    std::mutex& getDataMutex() { return dataLock; }
+    std::mutex& getSeamMutex() { return seamOperationsLock; }
+    
+    void updateMotionMap(float threshold = 30.0f);
+    void updateEnergyFromMotion(float motionWeight = 1.0f);
+    bool hasMotionInInvalidAreas(float threshold = 30.0f) const;
+    cv::Mat getImportanceVisualization() const;
 };

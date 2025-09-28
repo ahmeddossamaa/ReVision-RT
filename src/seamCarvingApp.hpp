@@ -1,7 +1,6 @@
 #pragma once
 #include "utils/config.hpp"
 #include "utils/logger.hpp"
-#include "output/controllers.hpp"
 #include <memory>
 
 class SeamCarvingApp {
@@ -18,5 +17,4 @@ public:
 private:
     void setupLogging();
     void loadConfiguration();
-    std::unique_ptr<OutputController> createController();
 };

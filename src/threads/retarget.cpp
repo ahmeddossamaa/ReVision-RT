@@ -60,7 +60,7 @@ void RetargetThread::removeSeam() {
                                sharedData.getRowWidths());
     
     {
-        std::lock_guard<std::mutex> guard(sharedData.getMutex());
+        std::lock_guard<std::mutex> guard(sharedData.getDataMutex());
         sharedData.getValidity() = validityCopy;
     }
     
