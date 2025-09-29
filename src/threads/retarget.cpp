@@ -30,7 +30,7 @@ void RetargetThread::runLoop() {
         
         // Logger::info("Reaching " + std::to_string(currentWidth) + " - " + std::to_string(target), "Retarget");
         if (currentWidth <= target) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            // std::this_thread::sleep_for(std::chrono::milliseconds(10));
             continue;
         }
         

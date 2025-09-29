@@ -1,3 +1,4 @@
+// src/core/data.hpp
 #pragma once
 #include <vector>
 #include <atomic>
@@ -6,6 +7,8 @@
 #include <mutex>
 #include <thread>
 #include <chrono>
+#include <queue>
+#include <condition_variable>
 #include <opencv2/opencv.hpp>
 #include "pixelCore.hpp"
 
@@ -30,7 +33,10 @@ private:
     mutable std::mutex dataLock;
     mutable std::mutex seamOperationsLock;
     
-    std::atomic<bool> needsRevalidation{false};
+    std::queue<PixelCore*> validationQueue;
+    std::mutex validationQueueMutex;
+    std::condition_variable validationCondition;
+    
     std::atomic<int> frameCounter{0};
 
 public:
@@ -63,16 +69,17 @@ public:
     void setWidth(int w) { width.store(w); }
     void setHeight(int h) { height.store(h); }
     
-    void setNeedsRevalidation(bool value) { needsRevalidation.store(value); }
-    
     int getFrameCounter() const { return frameCounter.load(); }
     void incrementFrameCounter() { frameCounter.fetch_add(1); }
     
     std::mutex& getDataMutex() { return dataLock; }
     std::mutex& getSeamMutex() { return seamOperationsLock; }
     
-    void updateMotionMap(float threshold = 30.0f);
-    void updateEnergyFromMotion(float motionWeight = 1.0f);
-    bool hasMotionInInvalidAreas(float threshold = 30.0f) const;
+    void queuePixelForValidation(PixelCore* pixel);
+    PixelCore* getNextPixelForValidation();
+    bool hasPixelsToValidate();
+    std::mutex& getValidationQueueMutex() { return validationQueueMutex; }
+    std::condition_variable& getValidationCondition() { return validationCondition; }
+    
     cv::Mat getImportanceVisualization() const;
 };

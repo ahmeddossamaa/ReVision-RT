@@ -78,7 +78,18 @@ void OpenCV::set_target_fps(double fps) {
 }
 
 bool OpenCV::should_process_frame() {
-    return true;
+    if (!initialized.load()) return false;
+    
+    auto now = std::chrono::steady_clock::now();
+    auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(now - last_frame_time);
+    auto target_duration = std::chrono::microseconds(static_cast<int>(1000000.0 / target_fps));
+    
+    if (elapsed >= target_duration) {
+        last_frame_time = now;
+        return true;
+    }
+    
+    return false;
 }
 
 double OpenCV::get_actual_fps() const {

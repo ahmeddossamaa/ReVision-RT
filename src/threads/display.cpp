@@ -45,7 +45,7 @@ void DisplayThread::runLoop() {
         cv::Mat original = sharedData.getInput();
         cv::Mat packed = sharedData.getPacked();
         cv::Mat importance = sharedData.getImportanceVisualization();
-        cv::Mat motionDebug = sharedData.getMotionMap();
+        // cv::Mat motionDebug = sharedData.getMotionMap();
         std::vector<int>& rowWidths = sharedData.getRowWidths();
 
         int minWidth = *std::min_element(rowWidths.begin(), rowWidths.end());
@@ -55,7 +55,7 @@ void DisplayThread::runLoop() {
         displayManager.showFrame("Original", original);
         displayManager.showFrame("Packed", croppedPacked);
         displayManager.showFrame("Importance", importance);
-        displayManager.showFrame("Motion", motionDebug);
+        // displayManager.showFrame("Motion", motionDebug);
         
         if (!displayManager.handleEvents()) {
             running.store(false);

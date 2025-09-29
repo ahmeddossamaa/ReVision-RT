@@ -2,6 +2,8 @@
 #include "../core/data.hpp"
 #include "../threads/display.hpp"
 #include "../threads/retarget.hpp"
+#include "../threads/motion.hpp"
+#include "../threads/validator.hpp"
 #include "../utils/frameProcessor.hpp"
 #include "../algorithms/sobel.hpp"
 #include "../algorithms/energyFuser.hpp"
@@ -38,14 +40,16 @@ int AppRunner::run(bool isCamera, const float widthRatio, const std::string& vid
     
     DisplayThread display(sharedData, source);
     RetargetThread retarget(sharedData);
-
-    float targetRatio = widthRatio;
-    int originalWidth = scaled.cols;
-    int targetWidth = static_cast<int>(originalWidth * targetRatio);
+    MotionThread motion(sharedData);
+    // ValidatorThread validator(sharedData);
+    
+    int targetWidth = static_cast<int>(scaled.cols * widthRatio);
     retarget.setTargetWidth(targetWidth);
     
     display.start();
     retarget.start();
+    motion.start();
+    // validator.start();
     
     while (display.isRunning()) {
         if (!source.should_process_frame()) {
@@ -69,14 +73,13 @@ int AppRunner::run(bool isCamera, const float widthRatio, const std::string& vid
             FrameProcessor::convertToGray(scaled, sharedData.getGray());
         }
         
-        int frameCount = sharedData.getFrameCounter();
-        sharedData.updateMotionMap();
-        sharedData.updateEnergyFromMotion();
-        
         FrameProcessor::remapFrame(scaled, sharedData.getMapX(), sharedData.getMapY(), sharedData.getPacked());
     }
     
     display.stop();
     retarget.stop();
+    motion.stop();
+    // validator.stop();
+    
     return 0;
 }

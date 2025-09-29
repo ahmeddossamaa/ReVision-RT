@@ -3,6 +3,7 @@
 #include "../core/data.hpp"
 #include <thread>
 #include <atomic>
+#include <set>
 
 class ValidatorThread {
 private:
@@ -20,7 +21,7 @@ public:
 
 private:
     void runLoop();
-    void scanForRevalidation();
+    void processQueue();
     PixelCore* findSeamHead(PixelCore* pixel);
     void revalidateSeamChain(PixelCore* seamHead);
 };

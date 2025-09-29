@@ -15,27 +15,34 @@ include_directories(${OpenCV_INCLUDE_DIRS})
 # Core library
 add_library(seam_carving_core
     # Algorithms
+    src/algorithms/energyFuser.cpp
+    src/algorithms/motionFusion.cpp
+    src/algorithms/motionFusion.cpp
+    src/algorithms/motionParameters.cpp
+    src/algorithms/motionStatistics.cpp
     src/algorithms/seamCarving.cpp
     src/algorithms/sobel.cpp
-    src/algorithms/energyFuser.cpp
 
     # Core data structures
     src/core/data.cpp
 
-    # Output display (simplified)
+    # Output display
     src/output/displayManager.cpp
 
     # Threading
     src/threads/display.cpp
+    src/threads/motion.cpp
     src/threads/retarget.cpp
+    src/threads/validator.cpp
 
     # Utilities
-    src/utils/opencv.cpp
-    src/utils/config.cpp
-    src/utils/visual.cpp
-    src/utils/frameProcessor.cpp
     src/utils/appRunner.cpp
+    src/utils/config.cpp
+    src/utils/frameProcessor.cpp
     src/utils/logger.cpp
+    src/utils/opencv.cpp
+    src/utils/visual.cpp
+
     src/seamCarvingApp.cpp
     src/main.cpp
 )

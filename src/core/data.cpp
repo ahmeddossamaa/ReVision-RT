@@ -1,3 +1,4 @@
+// src/core/data.cpp
 #include "data.hpp"
 #include "../utils/frameProcessor.hpp"
 #include "../algorithms/sobel.hpp"
@@ -35,56 +36,28 @@ void SharedData::allocate(int w, int h) {
     Logger::info("Allocated arrays for " + std::to_string(w) + "x" + std::to_string(h), "SharedData");
 }
 
-void SharedData::updateMotionMap(float threshold) {
-    if (previousGray.empty() || gray.empty()) return;
+void SharedData::queuePixelForValidation(PixelCore* pixel) {
+    if (!pixel) return;
     
-    cv::absdiff(gray, previousGray, motionMap);
-    previousGray = gray.clone();
+    {
+        std::lock_guard<std::mutex> lock(validationQueueMutex);
+        validationQueue.push(pixel);
+    }
+    validationCondition.notify_one();
 }
 
-void SharedData::updateEnergyFromMotion(float motionWeight) {
-    if (motionMap.empty() || pixels.empty()) return;
+PixelCore* SharedData::getNextPixelForValidation() {
+    std::lock_guard<std::mutex> lock(validationQueueMutex);
+    if (validationQueue.empty()) return nullptr;
     
-    int w = getWidth();
-    int h = getHeight();
-    const uchar* motionPtr = motionMap.ptr<uchar>();
-    int stride = motionMap.cols;
-    
-    for (int x = 0; x < w && x < static_cast<int>(pixels.size()); ++x) {
-        for (int y = 0; y < h && y < static_cast<int>(pixels[x].size()); ++y) {
-            PixelCore& pixel = pixels[x][y];
-            
-            float motionValue = motionPtr[y * stride + x];
-            if (motionValue > 10.0f) {
-                // Scale motion to DOMINATE importanceBase
-                float scaledMotion = (motionValue / 255.0f) * 150.0f;  // 3x stronger than max importanceBase
-                pixel.currentMotion = pixel.currentMotion * 0.85f + scaledMotion;  // Slower decay
-                pixel.motionResidue = pixel.motionResidue * 0.95f + scaledMotion * 0.2f;  // More residue
-            } else {
-                pixel.currentMotion *= 0.85f;
-                pixel.motionResidue *= 0.95f;
-            }
-            
-            pixel.importanceCurrent = pixel.importanceBase + pixel.currentMotion + pixel.motionResidue;
-        }
-    }
+    PixelCore* pixel = validationQueue.front();
+    validationQueue.pop();
+    return pixel;
 }
 
-bool SharedData::hasMotionInInvalidAreas(float threshold) const {
-    if (motionMap.empty() || validity.empty()) return false;
-    
-    int w = getWidth();
-    int h = getHeight();
-    
-    for (int x = 0; x < w && x < static_cast<int>(validity.size()); ++x) {
-        for (int y = 0; y < h && y < static_cast<int>(validity[x].size()); ++y) {
-            if (!validity[x][y] && motionMap.at<uchar>(y, x) > threshold) {
-                return true;
-            }
-        }
-    }
-    
-    return false;
+bool SharedData::hasPixelsToValidate() {
+    std::lock_guard<std::mutex> lock(validationQueueMutex);
+    return !validationQueue.empty();
 }
 
 cv::Mat SharedData::getImportanceVisualization() const {
@@ -94,7 +67,6 @@ cv::Mat SharedData::getImportanceVisualization() const {
     int h = getHeight();
     cv::Mat importance(h, w, CV_8UC1);
     
-    // Find min/max for visualization only
     float minVal = std::numeric_limits<float>::max();
     float maxVal = std::numeric_limits<float>::lowest();
     
@@ -106,7 +78,6 @@ cv::Mat SharedData::getImportanceVisualization() const {
         }
     }
     
-    // Normalize only for display
     float range = maxVal - minVal;
     if (range > 0.001f) {
         for (int x = 0; x < w && x < static_cast<int>(pixels.size()); ++x) {
