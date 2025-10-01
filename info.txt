@@ -1,157 +1,303 @@
 # ReVision-RT: Motion-Adaptive Real-Time Seam Carving
-## Project Context & Current Status
+## Project Context & Current Status - Updated
 
 ### Project Overview
-Real-time content-aware video resizing system that removes pixel "seams" while preserving important visual content. Motion-adaptive means it uses optical flow to determine which pixels are more important to keep.
+Real-time temporal content-aware video resizing system using seam carving. The system prioritizes moving objects by temporarily boosting their importance through motion-adaptive algorithms, then gradually forgetting them after motion ceases.
 
-**Target**: Eventually VR headsets, currently desktop testing with OpenCV windows.
+**Core Features:**
+- Multi-modal importance calculation: depth + saliency + gradient (edges)
+- Motion detection and temporal memory system
+- Adaptive parameter calculation based on scene statistics
+- Seam revalidation for motion in carved areas
+
+**Target Platform:** Eventually VR headsets, currently desktop testing with OpenCV windows.
 
 ### Current Implementation Status
-- ✅ **Display system**: Working with strategy/controller pattern
-- ✅ **Threading architecture**: Camera input + display + retarget threads operational  
-- ✅ **Configuration system**: INI-based settings for FPS, algorithm parameters
-- ✅ **Input handling**: Camera + video file support via OpenCV
-- ✅ **Frame scaling**: Dynamic input scaling with `scale_frame_if_needed()` utility
-- ✅ **SharedData initialization**: Dynamic array sizing based on first frame
-- ✅ **Seam carving algorithm**: Forward energy + dynamic programming implementation
-- ✅ **Real-time seam removal**: Working retarget thread with proper invalidation
-- ✅ **Coordinate remapping**: Left-packed pixel arrangement after seam removal
-- ✅ **Packed pixel arrays**: Synchronized rebuilding with coordinate maps
-- ✅ **Forward energy calculation**: Proper 3-path cost evaluation with factored common costs
-- 🔄 **Motion detection thread**: Data structures ready, algorithm pending
-- ❌ **VR integration**: Future goal, not started
 
-### Architecture Decisions Made
+#### Fully Implemented ✅
+- **Real-time seam carving:** Forward energy DP with 3-path cost evaluation
+- **Threading architecture:** Main (input) + Motion + Validator + Retarget + Display threads
+- **Gradient importance:** Sobel edge detection, updated every frame
+- **Motion detection:** Frame differencing with adaptive thresholding
+- **Temporal memory:** Motion residue system with dual decay rates
+- **Adaptive parameters:** Variance-based calculation of α, β, γ, τ
+- **Seam revalidation:** Validator thread restores seams with motion in invalid areas
+- **Configuration system:** INI-based settings
+- **Coordinate remapping:** Left-packed pixel arrangement after seam removal
+- **DisplayManager:** Simple window system without abstract controller overhead
 
-#### Multi-threaded Design
+#### Partially Implemented 🔄
+- **Importance fusion:** Currently only Sobel + motion, missing depth and saliency
+- **Scene change detection:** No trigger for full recalculation yet
+- **Motion scale calculation:** Global averaging causes frame-wide effects
+
+#### Not Implemented ❌
+- **Depth maps:** Not integrated
+- **Saliency maps:** Not integrated
+- **VR integration:** Future goal
+- **Christmas tree optimization:** Incremental energy updates not implemented
+
+### Current Architecture
+
+#### Thread Responsibilities
 ```
-Main Thread (camera/video input coordination)
-├── Display Thread (60fps - pixel packing & output)
-├── Retarget Thread (unlimited fps - seam carving)
-└── Motion Detection Thread (planned - 4fps optical flow)
+Main Thread:
+- Frame input coordination
+- Sobel calculation (every frame)
+- Frame conversion and scaling
+
+Motion Thread:
+- Frame differencing (cv::absdiff)
+- Motion statistics updates (μ, σ², τ via EMA)
+- Adaptive parameter calculation (α, β, γ)
+- Motion energy fusion to pixels
+- Queue invalid pixels with motion for revalidation
+
+Validator Thread:
+- Blocking queue-based, sleeps until work available
+- Processes queued pixels
+- Walks seam chains via seamUp/seamDown pointers
+- Revalidates entire seam chains
+- Increases width counter
+
+Retarget Thread:
+- Runs when currentWidth > targetWidth
+- Forward energy calculation
+- Seam finding and invalidation
+- Sets seam chain pointers during removal
+- Decreases width counter
+
+Display Thread:
+- Triple window display (Original, Packed, Importance)
+- Crops packed frame to current width
+- 60fps target rendering
 ```
 
-#### Memory Strategy
-- **Dynamic heap allocation**: Arrays sized to actual input frame dimensions
-- **First frame initialization**: PixelCore array created when first frame arrives
-- **Mutex protection**: Thread-safe access to shared data structures
-- **Synchronized rebuilding**: Both coordinate maps and packed pixels rebuilt together
+#### Data Structures
+```cpp
+PixelCore:
+- importanceBase (Sobel, updated per frame)
+- importanceCurrent (final combined importance)
+- currentMotion (fast-decaying motion component)
+- motionResidue (slow-decaying motion memory)
+- seamUp/seamDown (pointers for seam chain traversal)
+- originalX/originalY (coordinate tracking)
 
-#### Data Flow Architecture
-```
-Camera/Video Input 
-  ↓ (scale_frame_if_needed)
-SharedData.update_original_frame()
-  ↓ (automatic grayscale conversion)
-  ↓ (repack_frame with pointer arrays)
-Display Thread ← reads packed RGB (cropped to current width)
-Retarget Thread ← reads packed PixelCore pointers
-  ↓ (forward energy calculation with 3-path optimization)
-  ↓ (seam invalidation + coordinate rebuilding)
-SharedData.update_pixel_validity()
-  ↓ (triggers synchronized rebuild of maps and pointers)
-Display Thread ← shows narrower result
+SharedData:
+- Pixel arrays and validity map
+- Frame buffers (input, gray, previousGray, motionMap, packed)
+- Coordinate remapping (mapX, mapY)
+- Validation queue with condition variable
+- Thread synchronization mutexes (dataLock, seamOperationsLock, validationQueueMutex)
 ```
 
-#### Seam Carving Implementation
-- **Forward energy calculation**: 3-path cost evaluation with factored common terms
-- **Bottom-up DP energy**: Proper dependency order for dynamic programming
-- **Top-down seam finding**: Start from minimum energy, follow optimal path
-- **On-the-fly invalidation**: No seam storage, direct pixel invalidation during traversal
-- **Coordinate rebuilding**: Synchronized update of both visual and algorithmic data structures
+### Mathematical Framework
 
-### Key Design Philosophy
+#### Core Importance Equation
+```
+I_c(x,y,t) = I_b(x,y,t) + M_c(x,y,t) + M_r(x,y,t)
 
-#### Performance & Correctness Balance
-- **Thread safety via mutex**: Simple `std::mutex` protection over complex lock-free designs
-- **Synchronized rebuilding**: Single function handles both coordinate maps and packed pixels
-- **Dynamic sizing**: Arrays fit actual content, not hardcoded maximums
-- **User-configurable targets**: Width reduction percentage from command line
+Where:
+I_b = importanceBase (Sobel edges, updated every frame)
+M_c = currentMotion (fast-decaying component)
+M_r = motionResidue (slow-decaying memory component)
+I_c = importanceCurrent (final importance for seam carving)
+```
 
-#### Simplicity Over Engineering
-- **Strategy pattern only where needed**: OutputController for different display modes
-- **Direct function calls**: No overcomplicated observer patterns
-- **Single scaling point**: `scale_frame_if_needed()` utility handles all input scaling
-- **Clear separation**: RGB for display, PixelCore for algorithms, grayscale for motion
-- **Phase separation**: Distinct energy calculation, seam finding, and invalidation phases
+#### Motion Detection
+```
+M_d(x,y,t) = |gray(x,y,t) - gray(x,y,t-1)|
+τ(t) = P₂₅(M_d) × 3.0  (25th percentile threshold)
+```
 
-### Current Working Features
+#### Motion Memory Dynamics
+```
+M_c(x,y,t) = α(t)·M_c(x,y,t-1) + s·M_d(x,y,t)·H(M_d, τ)
+M_r(x,y,t) = β(t)·M_r(x,y,t-1) + γ(t)·s·M_d(x,y,t)·H(M_d, τ)
 
-#### Real-time Seam Carving
-- **Camera test**: Live camera feed with real-time seam removal
-- **Video test**: Video file playback with user-specified width reduction percentage
-- **Dynamic windows**: Display windows show actual carved result
-- **Performance monitoring**: Frame counting and timing statistics
-- **Configurable targeting**: Command-line width ratio control
+Where:
+H(M_d, τ) = heaviside function (1 if M_d > τ, else 0)
+s = motion scale factor
+```
 
-#### Energy Calculation System
-- **Forward energy**: 3-path cost evaluation (seam from top-left, top-center, top-right)
-- **Factored common costs**: `|left - right|` extracted as common factor
-- **Bottom-up DP**: Proper dependency order for energy accumulation
-- **Coordinate tracking**: Each PixelCore knows its `originalX/Y` for invalidation
+#### Adaptive Parameters (Scene-Responsive)
+```
+Motion Statistics (Exponential Moving Averages):
+μ(t) = λ·μ(t-1) + (1-λ)·mean(M_d)
+σ²(t) = λ·σ²(t-1) + (1-λ)·(mean(M_d) - μ(t))²
+τ(t) = λ·τ(t-1) + (1-λ)·τ_raw  (τ_raw recalculated every 30 frames)
 
-#### Coordinate Management
-- **Left-packed arrangement**: Valid pixels packed to left, invalid skipped entirely
-- **Synchronized rebuilding**: Maps and pointers updated together for consistency
-- **Row-wise validity**: Each row can have different valid width after seam removal
-- **Display cropping**: Show only valid pixels, hide invalid/removed areas
+Where λ = 0.951 (derived from τ = 20 frame time constant)
 
-### Known Issues & Limitations
+Parameter Derivation:
+α(t) = 0.70 + 0.25 × min(1, σ²(t)/100)  [current motion decay]
+β(t) = 0.92 + 0.08 × (α - 0.70)/0.25    [residue decay, always β > α]
+γ(t) = 0.15 + 0.15 × min(1, σ²(t)/100)  [residue accumulation]
 
-#### Current Problems
-- **Motion thread missing**: Only static Sobel energy, no temporal information
-- **Video playback timing**: Needs proper FPS throttling for accurate playback speed
-- **Christmas tree optimization**: Not yet implemented for incremental energy updates
+Justification:
+- High variance scenes → slower decay (α→0.95), more accumulation (γ→0.30)
+- Low variance scenes → faster decay (α→0.70), less accumulation (γ→0.15)
+- Residue always decays slower than current motion (β > α)
+```
 
-#### Architecture Considerations
-- **Memory usage**: ~12-14MB per frame for medium resolution video
-- **Thread coordination**: Mutex-based, could explore lock-free alternatives later
-- **Target width calculation**: User-configurable percentage working correctly
+### Algorithm Components (SOLID Separation)
+
+#### File Structure
+```
+src/algorithms/
+├── motionStatistics.hpp/cpp
+│   - updateStatistics(motionMap, frameCount)
+│   - getMean(), getVariance(), getThreshold()
+│   - calculatePercentile25() [called every 30 frames]
+│
+├── motionParameters.hpp/cpp
+│   - calculateAlpha(variance)
+│   - calculateBeta(alpha)
+│   - calculateGamma(variance)
+│   - Pure functions, stateless
+│
+├── motionFusion.hpp/cpp
+│   - updatePixelMotion(pixels, motionMap, α, β, γ, τ)
+│   - calculateScale(pixels)
+│
+├── sobel.hpp/cpp
+│   - calculateSobelEnergy(gray, pixels)
+│
+├── seamCarving.hpp/cpp
+│   - calculateEnergy()
+│   - invalidateSeam()
+│
+└── energyFuser.hpp/cpp
+    - fuseEnergy() [initial fusion, not used per-frame]
+```
+
+**Key Principle:** Algorithms are stateless pure functions. Threads coordinate algorithms. Main coordinates threads. Data holds state only.
+
+### Known Issues & Current Problems
+
+#### Critical Issues
+1. **Motion scale calculation:** Global averaging causes entire frame to respond to local motion
+   - avgImportance ~2, scale = 2/255 = 0.008
+   - Motion values get crushed (motion 50 becomes 0.39)
+   - Need per-pixel scale or better amplification strategy
+
+2. **Incomplete importance fusion:** Only using Sobel, missing depth and saliency
+   - Current: I_c = I_sobel + M_c + M_r
+   - Should be: I_c = α_s·I_sobel + α_d·I_depth + α_sal·I_saliency + M_c + M_r
+
+3. **Motion trails barely visible:** Parameters correct (β=0.92, γ=0.15) but scale crushes values
+   - Residue accumulates (residue ~0.9) but too small compared to importanceBase
+   - Scale amplification insufficient
+
+4. **Crash on exit:** Validator thread accessing deleted data
+   - Need proper shutdown sequence with condition variable notification
+
+#### Performance Considerations
+- Motion statistics: O(1) per frame (EMA updates) ✓
+- Threshold calculation: O(N log N) every 30 frames (percentile sorting)
+- Motion scale: O(N) per frame (iterates all pixels) ✗
+- Sobel: O(N) per frame (necessary)
+
+**Optimization targets:**
+- Cache motion scale, update every 60 frames
+- Or use per-pixel scale based on local importanceBase
+
+### Data Flow Summary
+
+```
+Frame arrives
+    ↓
+Main Thread: Sobel → importanceBase (every frame)
+    ↓
+Motion Thread:
+    Frame diff → motionMap
+    ↓
+    Statistics update (μ, σ², τ via EMA)
+    ↓
+    Parameter calculation (α, β, γ from variance)
+    ↓
+    Apply to pixels: M_c, M_r, I_c
+    ↓
+    Check invalid pixels with motion → queue for validator
+    ↓
+Validator Thread (blocked until queue has work):
+    Dequeue pixel → walk seam chain → revalidate
+    ↓
+Retarget Thread (runs when width > target):
+    Calculate energy → find seam → invalidate → set pointers
+    ↓
+Display Thread:
+    Show original, packed (cropped), importance visualization
+```
 
 ### Integration Points for Future Development
 
-#### Motion Detection Thread (Next Priority)
-- Read `SharedData.get_grayscale_frame()`
-- Calculate optical flow between frames
-- Update `PixelCore.importance_current` with motion boost
-- Integrate with forward energy calculation for motion-aware seam selection
+#### Next Priority Items
+1. **Fix motion scale:** Per-pixel scale or cached global with proper amplification
+2. **Integrate depth maps:** RGB-D camera or depth estimation network
+3. **Integrate saliency maps:** Pre-trained saliency detection model
+4. **Implement scene change detection:** Percentage threshold triggers full fusion
+5. **Full importance fusion:** Multi-modal combination with learned weights
 
 #### VR Integration (Future)
-- Replace OpenCV windows with VR framework calls
-- Handle VR-specific event loops and timing
-- Optimize for 90/120fps VR requirements
-- Add VRController to strategy pattern
+- Replace OpenCV windows with VR framework
+- Optimize for 90/120fps requirements
+- Handle VR-specific event loops
 
-#### Christmas Tree Optimization
-- Track `energyDirty` flags properly
-- Implement incremental energy recalculation
-- Propagate energy changes only where needed
+#### Performance Optimizations Available
+- GPU acceleration for frame differencing (10-20x speedup)
+- GPU Sobel calculation (5-15x speedup)
+- SIMD for motion fusion inner loops
+- Christmas tree optimization for incremental energy
 
-### Context for Future Development
+### Lessons Learned
 
-#### Decisions That Worked
-- **Dynamic initialization**: Much better than hardcoded MAX_WIDTH/HEIGHT
-- **Synchronized rebuilding**: Prevents coordinate/pointer mismatches
-- **Forward energy factoring**: Clean mathematical formulation with common cost separation
-- **Phase separation**: Clear distinction between energy calculation, seam finding, removal
-- **User-configurable targets**: Command-line percentage control for flexible testing
+#### What Worked Well
+- **Adaptive parameters from statistics:** Natural scene response
+- **EMA for temporal smoothing:** Efficient and mathematically justified
+- **Per-seam locking:** Simple, sufficient granularity
+- **Queue-based validator:** Efficient blocking wait
+- **Motion memory equation:** Dual decay creates trails
+- **DisplayManager simplicity:** No unnecessary abstractions
+- **Algorithm component separation:** Easy to test and tune
 
-#### Lessons Learned
-- **Scale early, scale once**: Input scaling at single choke point prevents coordinate confusion
-- **Rebuild together or not at all**: Coordinate maps and packed pixels must stay synchronized
-- **Bottom-up DP**: Energy calculation needs proper dependency order
-- **Const correctness**: Pointer arrays need non-const access to source data
-- **Width management**: Array sizes must match logical width for algorithm correctness
+#### What Didn't Work
+- **Fixed magic numbers:** Required statistical derivation
+- **Global motion scale:** Frame-wide artifacts
+- **Abstract OutputController:** Overcomplicated windows
+- **Per-frame expensive operations:** Moved to periodic
+- **Static parameters:** Required scene adaptation
+- **Separate motion arrays:** Moved to PixelCore for cache locality
 
-#### Performance Reality Checks
-- **Memory allocation patterns**: 12MB per frame acceptable for VR hardware
-- **Mutex contention**: Current usage doesn't show performance impact
-- **Synchronized rebuilding**: Single-function approach prevents inconsistencies
-- **Thread scaling**: Current 3-thread model handles real-time processing well
+#### Design Patterns Applied
+- **SOLID:** Algorithm components are stateless pure functions
+- **Strategy (removed):** Overcomplicated, replaced with simple manager
+- **Observer (avoided):** Direct calls instead
+- **Queue with condition variable:** Efficient validator wake-on-work
+- **Exponential moving average:** Temporal smoothing pattern
 
 ### Communication Style & Preferences
-- **Direct feedback welcome**: Point out architectural flaws and suggest improvements
-- **Simplicity preferred**: Don't overcomplicate solutions unless necessary
-- **Performance paranoia useful**: VR requirements drive optimization decisions
-- **Debugging systematic**: Trace data flow step-by-step when issues arise
-- **Context awareness**: Remember that current desktop testing serves future VR goals
+- Direct feedback, call out flaws immediately
+- Code only on request, explain approach first
+- Concise by default, detail on demand
+- Systematic debugging, eliminate causes methodically
+- Simple solutions over engineering
+- Honest technical assessment even if harsh
+- Skip pleasantries, get to the point
+
+### Current Research Context
+Paper requires mathematical justification for all parameters. No arbitrary constants allowed. All values derived from:
+- Scene statistics (variance, mean)
+- Signal processing theory (time constants, cutoff frequencies)
+- Empirical parameter sweeps with reported results
+
+**Justified parameters:**
+- λ = 0.951 from τ = 20 frame time constant (e^(-1/20))
+- α, β, γ from normalized variance mapping to ranges
+- τ from 25th percentile (robust noise floor estimation)
+- 3.0 multiplier from signal processing (3σ rule)
+
+**Still needs justification:**
+- Motion scale calculation method
+- VARIANCE_MAX = 100 (empirical observation needed)
+- Beta offset and mapping (current formula: β > α always)
