@@ -41,7 +41,7 @@ int AppRunner::run(bool isCamera, const float widthRatio, const std::string& vid
     DisplayThread display(sharedData, source);
     RetargetThread retarget(sharedData);
     MotionThread motion(sharedData);
-    // ValidatorThread validator(sharedData);
+    ValidatorThread validator(sharedData);
     
     int targetWidth = static_cast<int>(scaled.cols * widthRatio);
     retarget.setTargetWidth(targetWidth);
@@ -49,7 +49,7 @@ int AppRunner::run(bool isCamera, const float widthRatio, const std::string& vid
     display.start();
     retarget.start();
     motion.start();
-    // validator.start();
+    validator.start();
     
     while (display.isRunning()) {
         if (!source.should_process_frame()) {
@@ -76,10 +76,13 @@ int AppRunner::run(bool isCamera, const float widthRatio, const std::string& vid
         FrameProcessor::remapFrame(scaled, sharedData.getMapX(), sharedData.getMapY(), sharedData.getPacked());
     }
     
-    display.stop();
-    retarget.stop();
-    motion.stop();
-    // validator.stop();
+    // STOP IN REVERSE ORDER OF START
+    motion.stop();      // Stop queuing new work first
+    retarget.stop();    // Stop removing seams
+    // validator.stop();   // Now safe to stop validator
+    display.stop();     // Display last
+
+    source.release();   // Then release resources
     
     return 0;
 }

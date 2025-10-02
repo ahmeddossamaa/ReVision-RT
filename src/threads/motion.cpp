@@ -59,7 +59,7 @@ void MotionThread::updateMotionMap() {
     if (previousGray.empty() || gray.empty()) return;
     
     {
-        std::lock_guard<std::mutex> lock(sharedData.getDataMutex());
+        // std::lock_guard<std::mutex> lock(sharedData.getDataMutex());
         cv::absdiff(gray, previousGray, motionMap);
         previousGray = gray.clone();
     }
@@ -69,7 +69,6 @@ void MotionThread::updateMotionMap() {
 void MotionThread::processMotion() {
     cv::Mat& motionMap = sharedData.getMotionMap();
     auto& pixels = sharedData.getPixels();
-    auto& validity = sharedData.getValidity();
     
     if (motionMap.empty() || pixels.empty()) return;
     
@@ -102,7 +101,7 @@ void MotionThread::processMotion() {
         for (int y = 0; y < h && y < static_cast<int>(pixels[x].size()); ++y) {
             float motionValue = motionPtr[y * stride + x];
             
-            if (motionValue > threshold && !validity[x][y]) {
+            if (motionValue > threshold) {
                 sharedData.queuePixelForValidation(&pixels[x][y]);
             }
         }

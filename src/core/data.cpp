@@ -37,27 +37,29 @@ void SharedData::allocate(int w, int h) {
 }
 
 void SharedData::queuePixelForValidation(PixelCore* pixel) {
-    if (!pixel) return;
-    
-    {
-        std::lock_guard<std::mutex> lock(validationQueueMutex);
-        validationQueue.push(pixel);
-    }
-    validationCondition.notify_one();
+    std::lock_guard<std::mutex> lock(validationQueueMutex);
+    validationQueue.push(pixel);
+    hasValidationWork.store(true);
 }
 
 PixelCore* SharedData::getNextPixelForValidation() {
     std::lock_guard<std::mutex> lock(validationQueueMutex);
-    if (validationQueue.empty()) return nullptr;
+    if (validationQueue.empty()) {
+        hasValidationWork.store(false);  // Clear here
+        return nullptr;
+    }
     
     PixelCore* pixel = validationQueue.front();
     validationQueue.pop();
     return pixel;
 }
 
-bool SharedData::hasPixelsToValidate() {
-    std::lock_guard<std::mutex> lock(validationQueueMutex);
-    return !validationQueue.empty();
+bool SharedData::hasPixelsToValidate() const {
+    return hasValidationWork.load();
+}
+
+void SharedData::clearValidationFlag() {
+    hasValidationWork.store(false);
 }
 
 cv::Mat SharedData::getImportanceVisualization() const {
@@ -89,4 +91,59 @@ cv::Mat SharedData::getImportanceVisualization() const {
     }
     
     return importance;
+}
+
+int SharedData::recountWidth() const {
+    int maxWidth = 0;
+    int h = height.load();
+    
+    for (int y = 0; y < h && y < static_cast<int>(validity[0].size()); ++y) {
+        int rowWidth = 0;
+        for (int x = 0; x < static_cast<int>(validity.size()); ++x) {
+            if (validity[x][y]) rowWidth++;
+        }
+        maxWidth = std::max(maxWidth, rowWidth);
+    }
+    
+    return maxWidth;
+}
+
+void SharedData::rebuildStructure(const std::vector<std::vector<bool>>& newValidity) {
+    validity = newValidity;
+    int h = height.load();
+    
+    // Count actual width from newValidity, don't trust passed parameter
+    int actualWidth = 0;
+    for (int y = 0; y < h; ++y) {
+        int rowWidth = 0;
+        for (int x = 0; x < static_cast<int>(newValidity.size()); ++x) {
+            if (newValidity[x][y]) rowWidth++;
+        }
+        actualWidth = std::max(actualWidth, rowWidth);
+    }
+    
+    width.store(actualWidth);
+    
+    std::vector<std::vector<PixelCore*>> newPackedPixels(actualWidth, std::vector<PixelCore*>(h, nullptr));
+    std::vector<int> newRowWidths(h);
+    cv::Mat newMapX = cv::Mat::zeros(h, actualWidth, CV_32F);
+    cv::Mat newMapY = cv::Mat::zeros(h, actualWidth, CV_32F);
+    
+    for (int y = 0; y < h; ++y) {
+        int outputCol = 0;
+        for (int x = 0; x < static_cast<int>(newValidity.size()); ++x) {
+            if (!newValidity[x][y]) continue;
+            
+            newMapX.at<float>(y, outputCol) = static_cast<float>(x);
+            newMapY.at<float>(y, outputCol) = static_cast<float>(y);
+            newPackedPixels[outputCol][y] = &pixels[x][y];
+            outputCol++;
+        }
+        newRowWidths[y] = outputCol;
+    }
+    
+    mapX = newMapX;
+    mapY = newMapY;
+    rowWidths = newRowWidths;
+    pixelPtrs = newPackedPixels;
 }

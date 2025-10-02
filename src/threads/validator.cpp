@@ -1,6 +1,7 @@
-// src/threads/validator.cpp
 #include "validator.hpp"
+#include "../utils/frameProcessor.hpp"
 #include "../utils/logger.hpp"
+#include <set>
 
 ValidatorThread::ValidatorThread(SharedData& data) : sharedData(data) {}
 
@@ -34,33 +35,50 @@ bool ValidatorThread::isRunning() const {
 
 void ValidatorThread::runLoop() {
     while (running.load()) {
-        std::unique_lock<std::mutex> lock(sharedData.getValidationQueueMutex());
-        sharedData.getValidationCondition().wait(lock, [this] { 
-            return sharedData.hasPixelsToValidate() || !running.load(); 
-        });
+        if (!sharedData.hasPixelsToValidate()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            continue;
+        }
         
-        if (!running.load()) break;
+        std::vector<PixelCore*> batch;
+        while (sharedData.hasPixelsToValidate()) {
+            PixelCore* pixel = sharedData.getNextPixelForValidation();
+            if (pixel) batch.push_back(pixel);
+        }
         
-        processQueue();
+        sharedData.clearValidationFlag();
+        
+        if (!batch.empty()) {
+            processBatch(batch);
+        }
     }
 }
 
-void ValidatorThread::processQueue() {
-    std::set<PixelCore*> processedSeams;
+void ValidatorThread::processBatch(const std::vector<PixelCore*>& batch) {
+    auto validityCopy = sharedData.getValidity();
+    std::set<PixelCore*> processedHeads;
+    bool anyChanges = false;
     
-    while (PixelCore* pixel = sharedData.getNextPixelForValidation()) {
-        if (!pixel || !pixel->isValid()) continue;
+    for (PixelCore* pixel : batch) {
+        if (!pixel) continue;
+        // Logger::info("Processing pixel at (" + std::to_string(pixel->originalX) + "," + std::to_string(pixel->originalY) + ")", "Validator");
         
-        if (!sharedData.getValidity()[pixel->originalX][pixel->originalY]) {
-            PixelCore* seamHead = findSeamHead(pixel);
-            
-            if (seamHead && processedSeams.find(seamHead) == processedSeams.end()) {
-                std::lock_guard<std::mutex> seamLock(sharedData.getSeamMutex());
-                revalidateSeamChain(seamHead);
-                processedSeams.insert(seamHead);
-            }
-        }
+        if (!pixel || !pixel->isValid()) continue;
+        if (validityCopy[pixel->originalX][pixel->originalY]) continue;
+        
+        PixelCore* head = findSeamHead(pixel);
+        if (!head || processedHeads.count(head)) continue;
+        
+        markSeamValid(head, validityCopy);
+        processedHeads.insert(head);
+        anyChanges = true;
     }
+    
+    if (!anyChanges) return;
+    
+    applyValidityChanges(validityCopy);
+    
+    Logger::debug("Restored " + std::to_string(processedHeads.size()) + " seams", "Validator");
 }
 
 PixelCore* ValidatorThread::findSeamHead(PixelCore* pixel) {
@@ -73,24 +91,40 @@ PixelCore* ValidatorThread::findSeamHead(PixelCore* pixel) {
     return head;
 }
 
-void ValidatorThread::revalidateSeamChain(PixelCore* seamHead) {
-    if (!seamHead) return;
-    
-    auto& validity = sharedData.getValidity();
-    PixelCore* current = seamHead;
-    int revalidatedPixels = 0;
+void ValidatorThread::markSeamValid(PixelCore* head, std::vector<std::vector<bool>>& validity) {
+    PixelCore* current = head;
     
     while (current) {
-        if (current->originalX >= 0 && current->originalY >= 0) {
-            validity[current->originalX][current->originalY] = true;
-            revalidatedPixels++;
+        int x = current->originalX;
+        int y = current->originalY;
+        
+        if (x >= 0 && y >= 0 && x < static_cast<int>(validity.size()) && y < static_cast<int>(validity[0].size())) {
+            validity[x][y] = true;
         }
+        
         current = current->seamDown;
     }
+}
+
+void ValidatorThread::applyValidityChanges(const std::vector<std::vector<bool>>& validityCopy) {
+    std::lock_guard<std::mutex> lock(sharedData.getStructureMutex());
+
+    sharedData.rebuildStructure(validityCopy);
     
-    if (revalidatedPixels > 0) {
-        int newWidth = sharedData.getWidth() + 1;
-        sharedData.setWidth(newWidth);
-        Logger::debug("Revalidated seam: " + std::to_string(revalidatedPixels) + " pixels", "Validator");
-    }
+    // sharedData.getValidity() = validityCopy;
+    
+    // int newWidth = sharedData.recountWidth();
+    // int height = sharedData.getHeight();
+    // sharedData.setWidth(newWidth);
+    
+    // FrameProcessor::rebuildMaps(
+    //     sharedData.getValidity(),
+    //     sharedData.getPixels(),
+    //     sharedData.getPixelPtrs(),
+    //     newWidth,
+    //     height,
+    //     sharedData.getMapX(),
+    //     sharedData.getMapY(),
+    //     sharedData.getRowWidths()
+    // );
 }

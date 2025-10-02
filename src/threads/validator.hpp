@@ -1,8 +1,8 @@
-// src/threads/validator.hpp
 #pragma once
 #include "../core/data.hpp"
 #include <thread>
 #include <atomic>
+#include <vector>
 #include <set>
 
 class ValidatorThread {
@@ -21,7 +21,8 @@ public:
 
 private:
     void runLoop();
-    void processQueue();
+    void processBatch(const std::vector<PixelCore*>& batch);
     PixelCore* findSeamHead(PixelCore* pixel);
-    void revalidateSeamChain(PixelCore* seamHead);
+    void markSeamValid(PixelCore* head, std::vector<std::vector<bool>>& validity);
+    void applyValidityChanges(const std::vector<std::vector<bool>>& validityCopy);
 };

@@ -53,15 +53,18 @@ void RetargetThread::removeSeam() {
     SeamCarving::calculateEnergyIncremental(pixelPtrsCopy, width, height);
     SeamCarving::invalidateSeam(pixelPtrsCopy, validityCopy, width, height);
     
-    sharedData.setWidth(width - 1);
+    // sharedData.setWidth(width - 1);
     
-    FrameProcessor::rebuildMaps(validityCopy, sharedData.getPixels(), sharedData.getPixelPtrs(), 
-                               width - 1, height, sharedData.getMapX(), sharedData.getMapY(), 
-                               sharedData.getRowWidths());
+    // FrameProcessor::rebuildMaps(validityCopy, sharedData.getPixels(), sharedData.getPixelPtrs(), 
+    //                            width - 1, height, sharedData.getMapX(), sharedData.getMapY(), 
+    //                            sharedData.getRowWidths());
+
+    // sharedData.rebuildStructure(validityCopy, width - 1);
     
     {
-        std::lock_guard<std::mutex> guard(sharedData.getDataMutex());
-        sharedData.getValidity() = validityCopy;
+        std::lock_guard<std::mutex> guard(sharedData.getStructureMutex());
+        // sharedData.getValidity() = validityCopy;
+        sharedData.rebuildStructure(validityCopy);
     }
     
     seamsRemoved.fetch_add(1);
