@@ -6,7 +6,7 @@
 float MotionParameters::calculateAlpha(float variance) {
     constexpr float ALPHA_MIN = 0.70f;
     constexpr float ALPHA_MAX = 0.95f;
-    constexpr float VARIANCE_MAX = 100.0f;
+    constexpr float VARIANCE_MAX = 0.1f;
     
     float normalizedVariance = std::min(1.0f, variance / VARIANCE_MAX);
     return ALPHA_MIN + (ALPHA_MAX - ALPHA_MIN) * normalizedVariance;
@@ -24,7 +24,7 @@ float MotionParameters::calculateBeta(float alpha) {
 float MotionParameters::calculateGamma(float variance) {
     constexpr float GAMMA_MIN = 0.15f;  // Minimum residue accumulation
     constexpr float GAMMA_MAX = 0.30f;  // Maximum residue accumulation
-    constexpr float VARIANCE_MAX = 100.0f;
+    constexpr float VARIANCE_MAX = 0.1f;
     
     float normalizedVariance = std::min(1.0f, variance / VARIANCE_MAX);
     return GAMMA_MIN + (GAMMA_MAX - GAMMA_MIN) * normalizedVariance;

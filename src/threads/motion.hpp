@@ -10,7 +10,7 @@ private:
     std::thread workerThread;
     std::atomic<bool> running{false};
     std::atomic<int> lastFrame{0};
-
+    std::atomic<int> sobelCounter{0};
 public:
     MotionThread(SharedData& data);
     ~MotionThread();
@@ -22,6 +22,7 @@ public:
 private:
     void runLoop();
     bool hasNewFrame() const;
+    void refreshSobel();
     void updateMotionMap();
     void processMotion();
 };

@@ -33,7 +33,7 @@ private:
     mutable std::mutex structureMutex;        // Protects validity + maps + pixelPtrs
     
     std::queue<PixelCore*> validationQueue;
-    std::mutex validationQueueMutex;
+    mutable std::mutex validationQueueMutex;
     std::condition_variable validationCondition;
     
     std::atomic<int> frameCounter{0};
@@ -85,5 +85,5 @@ public:
     std::condition_variable& getValidationCondition() { return validationCondition; }
     
     cv::Mat getImportanceVisualization() const;
-    void rebuildStructure(const std::vector<std::vector<bool>>& newValidity);
+    void rebuildStructure(const std::vector<std::vector<bool>>& newValidity, const int newWidth);
 };

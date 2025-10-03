@@ -37,9 +37,11 @@ void SharedData::allocate(int w, int h) {
 }
 
 void SharedData::queuePixelForValidation(PixelCore* pixel) {
-    std::lock_guard<std::mutex> lock(validationQueueMutex);
-    validationQueue.push(pixel);
-    hasValidationWork.store(true);
+    {
+        std::lock_guard<std::mutex> lock(validationQueueMutex);
+        validationQueue.push(pixel);
+    }
+    validationCondition.notify_one();  // ← ADD THIS
 }
 
 PixelCore* SharedData::getNextPixelForValidation() {
@@ -55,7 +57,7 @@ PixelCore* SharedData::getNextPixelForValidation() {
 }
 
 bool SharedData::hasPixelsToValidate() const {
-    return hasValidationWork.load();
+    return !validationQueue.empty();
 }
 
 void SharedData::clearValidationFlag() {
@@ -69,26 +71,27 @@ cv::Mat SharedData::getImportanceVisualization() const {
     int h = getHeight();
     cv::Mat importance(h, w, CV_8UC1);
     
-    float minVal = std::numeric_limits<float>::max();
-    float maxVal = std::numeric_limits<float>::lowest();
+    // float minVal = std::numeric_limits<float>::max();
+    // float maxVal = std::numeric_limits<float>::lowest();
     
-    for (int x = 0; x < w && x < static_cast<int>(pixels.size()); ++x) {
-        for (int y = 0; y < h && y < static_cast<int>(pixels[x].size()); ++y) {
-            float val = pixels[x][y].importanceCurrent;
-            minVal = std::min(minVal, val);
-            maxVal = std::max(maxVal, val);
-        }
-    }
+    // for (int x = 0; x < w && x < static_cast<int>(pixels.size()); ++x) {
+    //     for (int y = 0; y < h && y < static_cast<int>(pixels[x].size()); ++y) {
+    //         float val = pixels[x][y].importanceCurrent;
+    //         minVal = std::min(minVal, val);
+    //         maxVal = std::max(maxVal, val);
+    //     }
+    // }
     
-    float range = maxVal - minVal;
-    if (range > 0.001f) {
+    // float range = maxVal - minVal;
+    // if (range > 0.001f) {
         for (int x = 0; x < w && x < static_cast<int>(pixels.size()); ++x) {
             for (int y = 0; y < h && y < static_cast<int>(pixels[x].size()); ++y) {
-                float normalized = (pixels[x][y].importanceCurrent - minVal) / range;
-                importance.at<uchar>(y, x) = static_cast<uchar>(normalized * 255.0f);
+                // float normalized = (pixels[x][y].importanceCurrent - minVal) / range;
+                // importance.at<uchar>(y, x) = static_cast<uchar>(normalized * 255.0f);
+                importance.at<uchar>(y, x) = pixels[x][y].importanceCurrent * 255.0f;
             }
         }
-    }
+    // }
     
     return importance;
 }
@@ -108,31 +111,28 @@ int SharedData::recountWidth() const {
     return maxWidth;
 }
 
-void SharedData::rebuildStructure(const std::vector<std::vector<bool>>& newValidity) {
+void SharedData::rebuildStructure(
+    const std::vector<std::vector<bool>>& newValidity,
+    int newWidth
+) {
     validity = newValidity;
+    width.store(newWidth);
+    
     int h = height.load();
     
-    // Count actual width from newValidity, don't trust passed parameter
-    int actualWidth = 0;
-    for (int y = 0; y < h; ++y) {
-        int rowWidth = 0;
-        for (int x = 0; x < static_cast<int>(newValidity.size()); ++x) {
-            if (newValidity[x][y]) rowWidth++;
-        }
-        actualWidth = std::max(actualWidth, rowWidth);
-    }
-    
-    width.store(actualWidth);
-    
-    std::vector<std::vector<PixelCore*>> newPackedPixels(actualWidth, std::vector<PixelCore*>(h, nullptr));
+    std::vector<std::vector<PixelCore*>> newPackedPixels(newWidth, std::vector<PixelCore*>(h, nullptr));
     std::vector<int> newRowWidths(h);
-    cv::Mat newMapX = cv::Mat::zeros(h, actualWidth, CV_32F);
-    cv::Mat newMapY = cv::Mat::zeros(h, actualWidth, CV_32F);
+    cv::Mat newMapX = cv::Mat::zeros(h, newWidth, CV_32F);
+    cv::Mat newMapY = cv::Mat::zeros(h, newWidth, CV_32F);
     
     for (int y = 0; y < h; ++y) {
         int outputCol = 0;
         for (int x = 0; x < static_cast<int>(newValidity.size()); ++x) {
             if (!newValidity[x][y]) continue;
+            
+            if (outputCol >= newWidth) {
+                return;
+            }
             
             newMapX.at<float>(y, outputCol) = static_cast<float>(x);
             newMapY.at<float>(y, outputCol) = static_cast<float>(y);
@@ -142,8 +142,8 @@ void SharedData::rebuildStructure(const std::vector<std::vector<bool>>& newValid
         newRowWidths[y] = outputCol;
     }
     
-    mapX = newMapX;
-    mapY = newMapY;
-    rowWidths = newRowWidths;
-    pixelPtrs = newPackedPixels;
+    mapX = std::move(newMapX);
+    mapY = std::move(newMapY);
+    rowWidths = std::move(newRowWidths);
+    pixelPtrs = std::move(newPackedPixels);
 }

@@ -1,8 +1,9 @@
+// src/algorithms/sobel.cpp
 #include "sobel.hpp"
 #include "../utils/logger.hpp"
 
 void Sobel::calculateSobelEnergy(
-    const cv::Mat& grayscale, 
+    const cv::Mat& grayscale,
     std::vector<std::vector<PixelCore>>& pixels) {
     
     if (grayscale.empty() || pixels.empty()) {
@@ -23,16 +24,16 @@ void Sobel::calculateSobelEnergy(
     // Combine gradients
     cv::addWeighted(absGradX, 0.5, absGradY, 0.5, 0, sobelCombined);
     
-    // Store in pixels array
+    // Store in pixels array - normalized to 0-1
     int maxX = std::min(grayscale.cols, static_cast<int>(pixels.size()));
     int maxY = std::min(grayscale.rows, static_cast<int>(pixels[0].size()));
     
     for (int x = 0; x < maxX; ++x) {
         for (int y = 0; y < maxY; ++y) {
-            float sobelValue = sobelCombined.at<uchar>(y, x);  // Normalize to 0-1
+            float sobelValue = sobelCombined.at<uchar>(y, x) / 255.0f;
             pixels[x][y].energy = sobelValue;
             pixels[x][y].importanceBase = sobelValue;
-            pixels[x][y].importanceCurrent = sobelValue;
+            // Don't overwrite importanceCurrent - motion thread will update it
         }
     }
     

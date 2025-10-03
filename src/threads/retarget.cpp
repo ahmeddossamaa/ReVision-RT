@@ -35,6 +35,7 @@ void RetargetThread::runLoop() {
         }
         
         removeSeam();
+        std::this_thread::yield(); 
         // std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 }
@@ -52,19 +53,10 @@ void RetargetThread::removeSeam() {
     
     SeamCarving::calculateEnergyIncremental(pixelPtrsCopy, width, height);
     SeamCarving::invalidateSeam(pixelPtrsCopy, validityCopy, width, height);
-    
-    // sharedData.setWidth(width - 1);
-    
-    // FrameProcessor::rebuildMaps(validityCopy, sharedData.getPixels(), sharedData.getPixelPtrs(), 
-    //                            width - 1, height, sharedData.getMapX(), sharedData.getMapY(), 
-    //                            sharedData.getRowWidths());
 
-    // sharedData.rebuildStructure(validityCopy, width - 1);
-    
     {
         std::lock_guard<std::mutex> guard(sharedData.getStructureMutex());
-        // sharedData.getValidity() = validityCopy;
-        sharedData.rebuildStructure(validityCopy);
+        sharedData.rebuildStructure(validityCopy, width - 1);
     }
     
     seamsRemoved.fetch_add(1);

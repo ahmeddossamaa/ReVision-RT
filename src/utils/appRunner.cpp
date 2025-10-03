@@ -49,7 +49,7 @@ int AppRunner::run(bool isCamera, const float widthRatio, const std::string& vid
     display.start();
     retarget.start();
     motion.start();
-    validator.start();
+    // validator.start();
     
     while (display.isRunning()) {
         if (!source.should_process_frame()) {
@@ -79,7 +79,7 @@ int AppRunner::run(bool isCamera, const float widthRatio, const std::string& vid
     // STOP IN REVERSE ORDER OF START
     motion.stop();      // Stop queuing new work first
     retarget.stop();    // Stop removing seams
-    // validator.stop();   // Now safe to stop validator
+    validator.stop();   // Now safe to stop validator
     display.stop();     // Display last
 
     source.release();   // Then release resources
