@@ -18,4 +18,6 @@ public:
     
 private:
     static float calculatePercentile25(const cv::Mat& motionMap);
+    // src/algorithms/motionStatistics.hpp - add this declaration
+    static float calculatePercentile25Fast(const cv::Mat& motionMap);
 };

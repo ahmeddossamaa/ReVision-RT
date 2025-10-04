@@ -1,4 +1,3 @@
-// src/core/data.hpp
 #pragma once
 #include <vector>
 #include <atomic>
@@ -30,14 +29,15 @@ private:
     
     std::atomic<int> width{MAX_WIDTH}, height{MAX_HEIGHT};
     
-    mutable std::mutex dataLock;
-    mutable std::mutex seamOperationsLock;
+    mutable std::mutex dataLock;              // Protects cv::Mats
+    mutable std::mutex structureMutex;        // Protects validity + maps + pixelPtrs
     
     std::queue<PixelCore*> validationQueue;
-    std::mutex validationQueueMutex;
+    mutable std::mutex validationQueueMutex;
     std::condition_variable validationCondition;
     
     std::atomic<int> frameCounter{0};
+    std::atomic<bool> hasValidationWork{false};
 
 public:
     void allocate(int w, int h);
@@ -69,17 +69,21 @@ public:
     void setWidth(int w) { width.store(w); }
     void setHeight(int h) { height.store(h); }
     
+    int recountWidth() const;
+    
     int getFrameCounter() const { return frameCounter.load(); }
     void incrementFrameCounter() { frameCounter.fetch_add(1); }
     
     std::mutex& getDataMutex() { return dataLock; }
-    std::mutex& getSeamMutex() { return seamOperationsLock; }
+    std::mutex& getStructureMutex() { return structureMutex; }
     
     void queuePixelForValidation(PixelCore* pixel);
     PixelCore* getNextPixelForValidation();
-    bool hasPixelsToValidate();
+    bool hasPixelsToValidate() const;
+    void clearValidationFlag();
     std::mutex& getValidationQueueMutex() { return validationQueueMutex; }
     std::condition_variable& getValidationCondition() { return validationCondition; }
     
     cv::Mat getImportanceVisualization() const;
+    void rebuildStructure(const std::vector<std::vector<bool>>& newValidity, const int newWidth);
 };

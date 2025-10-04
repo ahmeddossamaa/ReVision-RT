@@ -112,7 +112,7 @@ void FrameProcessor::rebuildMaps(
         
         newRowWidths[y] = outputCol;
     }
-    
+
     mapX = newMapX;
     mapY = newMapY;
     rowWidths = newRowWidths;

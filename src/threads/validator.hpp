@@ -1,9 +1,7 @@
-// src/threads/validator.hpp
 #pragma once
 #include "../core/data.hpp"
 #include <thread>
 #include <atomic>
-#include <set>
 
 class ValidatorThread {
 private:
@@ -22,6 +20,5 @@ public:
 private:
     void runLoop();
     void processQueue();
-    PixelCore* findSeamHead(PixelCore* pixel);
-    void revalidateSeamChain(PixelCore* seamHead);
+    void revalidateSeamChain(PixelCore* start);
 };
