@@ -16,7 +16,7 @@ constexpr int MAX_HEIGHT = 450;
 
 class SharedData {
 private:
-    cv::Mat input, gray, packed;
+    cv::Mat input, gray, packed, revalidated;
     cv::Mat previousGray;
     cv::Mat motionMap;
     
@@ -43,6 +43,7 @@ public:
     void allocate(int w, int h);
     
     cv::Mat& getInput() { return input; }
+    cv::Mat& getRevalidated() { return revalidated; }
     cv::Mat& getGray() { return gray; }
     cv::Mat& getPacked() { return packed; }
     cv::Mat& getPreviousGray() { return previousGray; }

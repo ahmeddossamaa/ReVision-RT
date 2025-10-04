@@ -51,12 +51,11 @@ void ValidatorThread::processQueue() {
         ) continue;
         
         {
-            Logger::info("Before locking", "Validator");
             std::lock_guard<std::mutex> seamLock(sharedData.getStructureMutex());
-            Logger::info("After locking", "Validator");
             revalidateSeamChain(pixel);
-            Logger::info("After revalidateSeamChain", "Validator");
         }
+        std::this_thread::yield();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
 }
 
@@ -67,13 +66,15 @@ void ValidatorThread::revalidateSeamChain(PixelCore* start) {
     }
     
     auto validity = sharedData.getValidity();
-    int currentWidth = sharedData.getWidth();  // Capture before modifying validity
+    cv::Mat& revalidatedMap = sharedData.getRevalidated();
+    int currentWidth = sharedData.getWidth();
     int revalidated = 0;
     
     // Walk up
     PixelCore* current = start;
     while (current) {
         validity[current->originalX][current->originalY] = true;
+        revalidatedMap.at<cv::Vec3b>(current->originalY, current->originalX) = cv::Vec3b(255, 0, 0);
         revalidated++;
         current = current->seamUp;
     }
@@ -82,13 +83,12 @@ void ValidatorThread::revalidateSeamChain(PixelCore* start) {
     current = start->seamDown;
     while (current) {
         validity[current->originalX][current->originalY] = true;
+        revalidatedMap.at<cv::Vec3b>(current->originalY, current->originalX) = cv::Vec3b(255, 0, 0);
         revalidated++;
         current = current->seamDown;
     }
     
     if (revalidated > 0) {
-        Logger::info("Revalidating " + std::to_string(revalidated) + " pixels", "Validator");
         sharedData.rebuildStructure(validity, currentWidth + 1);
-        Logger::info("Revalidated " + std::to_string(revalidated) + " pixels", "Validator");
     }
 }

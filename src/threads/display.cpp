@@ -45,6 +45,7 @@ void DisplayThread::runLoop() {
         cv::Mat original = sharedData.getInput();
         cv::Mat packed = sharedData.getPacked();
         cv::Mat importance = sharedData.getImportanceVisualization();
+        cv::Mat revalidated = sharedData.getRevalidated();
         
         if (packed.empty()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -54,6 +55,7 @@ void DisplayThread::runLoop() {
         displayManager.showFrame("Original", original);
         displayManager.showFrame("Packed", packed);
         displayManager.showFrame("Importance", importance);
+        displayManager.showFrame("Revalidated", revalidated);
         
         if (!displayManager.handleEvents()) {
             running.store(false);

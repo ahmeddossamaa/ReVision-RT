@@ -28,6 +28,7 @@ void SharedData::allocate(int w, int h) {
     mapX = cv::Mat::zeros(h, w, CV_32F);
     mapY = cv::Mat::zeros(h, w, CV_32F);
     input = cv::Mat::zeros(h, w, CV_8UC3);
+    revalidated = cv::Mat::zeros(h, w, CV_8UC3);
     gray = cv::Mat::zeros(h, w, CV_8UC1);
     packed = cv::Mat::zeros(h, w, CV_8UC3);
     previousGray = cv::Mat::zeros(h, w, CV_8UC1);
@@ -115,6 +116,7 @@ void SharedData::rebuildStructure(
     const std::vector<std::vector<bool>>& newValidity,
     int newWidth
 ) {
+    newWidth = std::min(newWidth, MAX_WIDTH);
     validity = newValidity;
     width.store(newWidth);
     

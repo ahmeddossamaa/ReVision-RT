@@ -29,6 +29,7 @@ void SeamCarving::calculateEnergyIncremental(
 void SeamCarving::invalidateSeam(
     std::vector<std::vector<PixelCore*>>& packedPixels,
     std::vector<std::vector<bool>>& pixelValidity,
+    cv::Mat& revalidatedMap,
     int width, int height) {
     
     if (width <= 1 || height <= 1 || packedPixels.empty()) return;
@@ -38,7 +39,7 @@ void SeamCarving::invalidateSeam(
     int currentX = 0;
     float minEnergy = std::numeric_limits<float>::max();
     for (int x = 0; x < width; ++x) {
-        PixelCore* pixel = packedPixels[x][0];
+        PixelCore* pixel = packedPixels[x][height - 1];
         if (pixel && pixel->energy < minEnergy) {
             minEnergy = pixel->energy;
             currentX = x;
@@ -69,6 +70,7 @@ void SeamCarving::invalidateSeam(
         if (!currentPixel || !currentPixel->isValid()) continue;
         
         pixelValidity[currentPixel->originalX][currentPixel->originalY] = false;
+        revalidatedMap.at<cv::Vec3b>(currentPixel->originalY, currentPixel->originalX) = cv::Vec3b(0, 0, 255);
         
         if (prevPixel) {
             prevPixel->linkSeamDown(currentPixel);

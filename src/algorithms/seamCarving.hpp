@@ -20,6 +20,7 @@ public:
     static void invalidateSeam(
         std::vector<std::vector<PixelCore*>>& packedPixels,
         std::vector<std::vector<bool>>& pixelValidity,
+        cv::Mat& revalidatedMap,
         int width, int height
     );
 

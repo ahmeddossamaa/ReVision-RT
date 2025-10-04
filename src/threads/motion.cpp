@@ -133,8 +133,8 @@ void MotionThread::processMotion() {
             float motionValue = motionPtr[y * stride + x] / 255.0f;  // [0,1]
             PixelCore& pixel = pixels[x][y];
             
-            float hasMotion = (motionValue > threshold) ? 1.0f : 0.0f;  // Now correct comparison
-            float scaledMotion = motionValue * MOTION_GAIN * hasMotion;
+            // float hasMotion = (motionValue > threshold) ? 1.0f : 0.0f;  // Now correct comparison
+            float scaledMotion = motionValue * MOTION_GAIN;
             
             pixel.currentMotion = std::min(MOTION_CAP, 
                                           pixel.currentMotion * alpha + scaledMotion);
@@ -151,8 +151,10 @@ void MotionThread::processMotion() {
             
             // Validation check (use raw values)
             float motionValueRaw = motionPtr[y * stride + x];
-            if (motionValueRaw > thresholdRaw || 
-                !sharedData.getValidity()[pixel.originalX][pixel.originalY]) {
+            if (
+                motionValueRaw > thresholdRaw && 
+                !sharedData.getValidity()[pixel.originalX][pixel.originalY]
+            ) {
                 sharedData.queuePixelForValidation(&pixel);
             }
         }

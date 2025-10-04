@@ -38,7 +38,7 @@ public:
         bool show_motion_vectors = false;
         bool show_importance_map = false;
         bool show_valid_pixels = false;
-        std::string log_level = "INFO";
+        std::string log_level = "DEBUG";
     } debug;
     
     bool load_from_file(const std::string& filename);

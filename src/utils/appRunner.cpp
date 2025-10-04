@@ -49,7 +49,7 @@ int AppRunner::run(bool isCamera, const float widthRatio, const std::string& vid
     display.start();
     retarget.start();
     motion.start();
-    // validator.start();
+    validator.start();
     
     while (display.isRunning()) {
         if (!source.should_process_frame()) {
