@@ -21,7 +21,10 @@ public:
         std::vector<std::vector<PixelCore*>>& packedPixels,
         std::vector<std::vector<bool>>& pixelValidity,
         cv::Mat& revalidatedMap,
-        int width, int height
+        std::vector<float>& spatialDensity,
+        std::vector<float>& spatialPenalty,
+        int width, int height,
+        int targetWidth
     );
 
 private:

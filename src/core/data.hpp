@@ -23,6 +23,8 @@ private:
     std::vector<std::vector<PixelCore>> pixels;
     std::vector<std::vector<PixelCore*>> pixelPtrs;
     std::vector<std::vector<bool>> validity;
+    std::vector<float> spatialPenalty;
+    std::vector<float> spatialDensity;
     
     cv::Mat mapX, mapY;
     std::vector<int> rowWidths;
@@ -56,6 +58,8 @@ public:
     auto& getPixels() { return pixels; }
     auto& getPixelPtrs() { return pixelPtrs; }
     auto& getValidity() { return validity; }
+    const std::vector<float>& getSpatialPenalty() const { return spatialPenalty; }
+    const std::vector<float>& getSpatialDensity() const { return spatialDensity; }
     
     const auto& getPixels() const { return pixels; }
     const auto& getPixelPtrs() const { return pixelPtrs; }
@@ -64,6 +68,8 @@ public:
     cv::Mat& getMapX() { return mapX; }
     cv::Mat& getMapY() { return mapY; }
     std::vector<int>& getRowWidths() { return rowWidths; }
+    std::vector<float>& getSpatialPenalty() { return spatialPenalty; }
+    std::vector<float>& getSpatialDensity() { return spatialDensity; }
     
     int getWidth() const { return width.load(); }
     int getHeight() const { return height.load(); }

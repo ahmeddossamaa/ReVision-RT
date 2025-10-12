@@ -17,6 +17,7 @@ void SharedData::allocate(int w, int h) {
     pixelPtrs.resize(w, std::vector<PixelCore*>(h));
     validity.resize(w, std::vector<bool>(h, true));
     rowWidths.resize(h, w);
+    spatialPenalty.resize(w, 1.0f);
     
     for (int x = 0; x < w; ++x) {
         for (int y = 0; y < h; ++y) {

@@ -55,7 +55,7 @@ void RetargetThread::removeSeam() {
     }
     
     SeamCarving::calculateEnergyIncremental(pixelPtrsCopy, width, height);
-    SeamCarving::invalidateSeam(pixelPtrsCopy, validityCopy, sharedData.getRevalidated(), width, height);
+    SeamCarving::invalidateSeam(pixelPtrsCopy, validityCopy, sharedData.getRevalidated(), sharedData.getSpatialDensity(), sharedData.getSpatialPenalty(), width, height, targetWidth);
 
     sharedData.rebuildStructure(validityCopy, width - 1);
     
