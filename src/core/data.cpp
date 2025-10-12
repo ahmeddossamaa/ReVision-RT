@@ -150,3 +150,35 @@ void SharedData::rebuildStructure(
     rowWidths = std::move(newRowWidths);
     pixelPtrs = std::move(newPackedPixels);
 }
+
+cv::Mat SharedData::getSmoothedImportanceVisualization() const {
+    if (pixels.empty()) return cv::Mat();
+    
+    int w = getWidth();
+    int h = getHeight();
+    cv::Mat vis(h, w, CV_8UC1);
+    
+    // Find min/max for normalization
+    float minVal = std::numeric_limits<float>::max();
+    float maxVal = std::numeric_limits<float>::lowest();
+    
+    for (int x = 0; x < w && x < static_cast<int>(pixels.size()); ++x) {
+        for (int y = 0; y < h && y < static_cast<int>(pixels[x].size()); ++y) {
+            float val = pixels[x][y].smoothedImportance;
+            minVal = std::min(minVal, val);
+            maxVal = std::max(maxVal, val);
+        }
+    }
+    
+    float range = maxVal - minVal;
+    if (range < 0.001f) range = 1.0f;
+    
+    for (int x = 0; x < w && x < static_cast<int>(pixels.size()); ++x) {
+        for (int y = 0; y < h && y < static_cast<int>(pixels[x].size()); ++y) {
+            float normalized = (pixels[x][y].smoothedImportance - minVal) / range;
+            vis.at<uchar>(y, x) = static_cast<uchar>(normalized * 255.0f);
+        }
+    }
+    
+    return vis;
+}

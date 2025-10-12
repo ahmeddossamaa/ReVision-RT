@@ -11,6 +11,8 @@ private:
     std::atomic<bool> running{false};
     std::atomic<int> lastFrame{0};
     std::atomic<int> sobelCounter{0};
+    
+    static constexpr float SMOOTH_LAMBDA = 0.95f;
 public:
     MotionThread(SharedData& data);
     ~MotionThread();

@@ -3,6 +3,7 @@
 struct PixelCore {
     float importanceBase = 0.0f;
     float importanceCurrent = 0.0f;
+    float smoothedImportance = 0.0f;
     float energy = 0.0f;
 
     float currentMotion = 0.0f;  // Fast-decaying motion

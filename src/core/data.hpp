@@ -92,5 +92,6 @@ public:
     std::condition_variable& getValidationCondition() { return validationCondition; }
     
     cv::Mat getImportanceVisualization() const;
+    cv::Mat getSmoothedImportanceVisualization() const;
     void rebuildStructure(const std::vector<std::vector<bool>>& newValidity, const int newWidth);
 };

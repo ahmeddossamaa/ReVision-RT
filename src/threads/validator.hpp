@@ -9,6 +9,8 @@ private:
     std::thread workerThread;
     std::atomic<bool> running{false};
 
+    float importanceThreshold{0.0f};
+    int lastThresholdUpdate{0};
 public:
     ValidatorThread(SharedData& data);
     ~ValidatorThread();
@@ -21,4 +23,6 @@ private:
     void runLoop();
     void processQueue();
     void revalidateSeamChain(PixelCore* start);
+    void applyGaussianPenalty(std::vector<float>& penalty, int center, float sigma);
+    void updateImportanceThreshold();
 };

@@ -59,12 +59,59 @@ void ValidatorThread::processQueue() {
     }
 }
 
+void ValidatorThread::applyGaussianPenalty(std::vector<float>& penalty, int center, float sigma) {
+    int radius = static_cast<int>(3 * sigma);
+    
+    for (int i = std::max(0, center - radius); 
+         i < std::min(static_cast<int>(penalty.size()), center + radius); 
+         ++i) {
+        float dist = static_cast<float>(i - center);
+        float gaussian = exp(-(dist * dist) / (2 * sigma * sigma));
+        penalty[i] += gaussian * 5.0f;  // Accumulate penalty
+    }
+}
+
+void ValidatorThread::updateImportanceThreshold() {
+    auto& pixels = sharedData.getPixels();
+    int w = sharedData.getWidth();
+    int h = sharedData.getHeight();
+    
+    std::vector<float> values;
+    values.reserve(w * h);
+    
+    for (int x = 0; x < w; ++x) {
+        for (int y = 0; y < h; ++y) {
+            values.push_back(pixels[x][y].smoothedImportance);
+        }
+    }
+    
+    size_t idx = values.size() * 0.3;
+    std::nth_element(values.begin(), values.begin() + idx, values.end());
+    importanceThreshold = values[idx];
+    
+    lastThresholdUpdate = sharedData.getFrameCounter();
+}
+
 void ValidatorThread::revalidateSeamChain(PixelCore* start) {
-    if (!start || !start->isValid()) {
-        Logger::warn("Invalid start pixel", "Validator");
+    if (!start || !start->isValid()) return;
+    
+    // Update threshold every 30 frames
+    if (sharedData.getFrameCounter() - lastThresholdUpdate > 30) {
+        updateImportanceThreshold();
+    }
+    
+    // Filter check
+    if (start->smoothedImportance < importanceThreshold) {
         return;
     }
     
+    // Apply spatial penalty
+    auto& spatialPenalty = sharedData.getSpatialPenalty();
+    int origX = start->originalX;
+    if (origX >= 0 && origX < spatialPenalty.size()) {
+        applyGaussianPenalty(spatialPenalty, origX, 10.0f);
+    }
+
     auto validity = sharedData.getValidity();
     cv::Mat& revalidatedMap = sharedData.getRevalidated();
     int currentWidth = sharedData.getWidth();

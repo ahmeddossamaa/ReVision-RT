@@ -148,6 +148,9 @@ void MotionThread::processMotion() {
             pixel.importanceCurrent = pixel.importanceBase + 
                                      pixel.currentMotion + 
                                      pixel.motionResidue;
+
+            
+            pixel.smoothedImportance = SMOOTH_LAMBDA * pixel.smoothedImportance + (1.0f - SMOOTH_LAMBDA) * pixel.importanceCurrent;
             
             // Validation check (use raw values)
             float motionValueRaw = motionPtr[y * stride + x];

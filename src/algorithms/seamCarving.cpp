@@ -32,26 +32,25 @@ void SeamCarving::invalidateSeam(
     std::vector<std::vector<bool>>& pixelValidity,
     cv::Mat& revalidatedMap,
     std::vector<float>& seamDensity,
-    std::vector<float>& spatialPenalty,  // External penalty vector
+    std::vector<float>& spatialPenalty,
     int width, int height,
-    int targetWidth) {
+    int targetWidth
+) {
     
     if (width <= 1 || height <= 1 || packedPixels.empty()) return;
     if (width <= targetWidth) return;
     
     calculateEnergy(packedPixels, width, height);
     
-    int seamsToRemove = width - targetWidth;
-    float ratio = static_cast<float>(seamsToRemove) / width;
+    constexpr float LAMBDA = 0.5f;
+    static int lastCarvedX = -1;  // ADD THIS
     
-    // Collect bottom row with combined scoring
-    std::vector<std::pair<float, int>> bottomRow;
-    bottomRow.reserve(width);
-    
-    constexpr float LAMBDA = 0.5f;  // Density penalty weight
+    // Find minimum score in bottom row
+    int bestX = -1;
+    float minScore = std::numeric_limits<float>::max();
     
     for (int x = 0; x < width; ++x) {
-        PixelCore* pixel = packedPixels[x][0];
+        PixelCore* pixel = packedPixels[x][height - 1];
         if (!pixel) continue;
         
         int origX = pixel->originalX;
@@ -61,45 +60,30 @@ void SeamCarving::invalidateSeam(
             ? LAMBDA * seamDensity[origX] 
             : 0.0f;
         
-        // Apply both energy, density, and external spatial penalty
-        float score = pixel->energy + densityPenalty + spatialPenalty[origX];
-        bottomRow.push_back({score, x});
-    }
-    
-    if (bottomRow.empty()) return;
-    
-    // Find threshold for bottom ratio%
-    int candidateCount = static_cast<int>(bottomRow.size() * ratio);
-    if (candidateCount < 1) candidateCount = 1;
-    
-    std::nth_element(bottomRow.begin(),
-                     bottomRow.begin() + candidateCount,
-                     bottomRow.end(),
-                     [](const auto& a, const auto& b) { return a.first < b.first; });
-    
-    float threshold = bottomRow[candidateCount - 1].first;
-    
-    // Collect candidates below threshold
-    std::vector<int> candidates;
-    candidates.reserve(candidateCount);
-    for (const auto& [score, x] : bottomRow) {
-        if (score <= threshold) {
-            candidates.push_back(x);
+        // ADD PROXIMITY PENALTY
+        float proximityPenalty = 0.0f;
+        if (lastCarvedX >= 0) {
+            proximityPenalty = exp(-abs(origX - lastCarvedX) / 20.0f) * 2.0f;
+        }
+        
+        float score = pixel->energy + densityPenalty + spatialPenalty[origX] + proximityPenalty;
+        
+        if (score < minScore) {
+            minScore = score;
+            bestX = x;
         }
     }
     
-    if (candidates.empty()) {
-        candidates.push_back(bottomRow[0].second);
+    if (bestX < 0) return;
+    
+    // Update last carved position
+    PixelCore* selectedPixel = packedPixels[bestX][height - 1];
+    if (selectedPixel) {
+        lastCarvedX = selectedPixel->originalX;  // ADD THIS
     }
     
-    // Random selection from candidates
-    static std::random_device rd;
-    static std::mt19937 gen(rd());
-    std::uniform_int_distribution<> distr(0, candidates.size() - 1);
-    int currentX = candidates[distr(gen)];
-    
     // Update density for selected column
-    PixelCore* startPixel = packedPixels[currentX][0];
+    PixelCore* startPixel = packedPixels[bestX][height - 1];
     if (startPixel && startPixel->originalX >= 0 && startPixel->originalX < seamDensity.size()) {
         constexpr int WINDOW = 7;
         int origX = startPixel->originalX;
@@ -111,11 +95,13 @@ void SeamCarving::invalidateSeam(
         }
     }
     
-    // Trace seam upward
+    // Trace seam upward (decreasing y)
+    int currentX = bestX;
     PixelCore* prevPixel = nullptr;
-    for (int y = 0; y < height; ++y) {
-        if (y > 0) {
-            int bestX = currentX;
+    
+    for (int y = height - 1; y >= 0; --y) {
+        if (y < height - 1) {
+            int bestDir = currentX;
             float minEnergyRow = std::numeric_limits<float>::max();
             
             for (int dx = -1; dx <= 1; ++dx) {
@@ -124,11 +110,11 @@ void SeamCarving::invalidateSeam(
                     PixelCore* checkPixel = packedPixels[checkX][y];
                     if (checkPixel && checkPixel->energy < minEnergyRow) {
                         minEnergyRow = checkPixel->energy;
-                        bestX = checkX;
+                        bestDir = checkX;
                     }
                 }
             }
-            currentX = bestX;
+            currentX = bestDir;
         }
         
         PixelCore* currentPixel = packedPixels[currentX][y];
@@ -138,17 +124,17 @@ void SeamCarving::invalidateSeam(
         revalidatedMap.at<cv::Vec3b>(currentPixel->originalY, currentPixel->originalX) = cv::Vec3b(0, 0, 255);
         
         if (prevPixel) {
-            prevPixel->linkSeamDown(currentPixel);
-            currentPixel->linkSeamUp(prevPixel);
+            prevPixel->linkSeamUp(currentPixel);      // Reversed
+            currentPixel->linkSeamDown(prevPixel);    // Reversed
         } else {
-            currentPixel->seamUp = nullptr;
+            currentPixel->seamDown = nullptr;
         }
         
         prevPixel = currentPixel;
     }
     
     if (prevPixel) {
-        prevPixel->seamDown = nullptr;
+        prevPixel->seamUp = nullptr;
     }
 }
 
