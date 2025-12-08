@@ -13,6 +13,8 @@ public:
         double display_fps = 60.0;
         double optical_flow_fps = 4.0;
         double seam_carving_fps = 2.0;
+        double motion_fps = 30.0;
+        double validator_fps = 10.0;
     } frequencies;
     
     struct AlgorithmParams {

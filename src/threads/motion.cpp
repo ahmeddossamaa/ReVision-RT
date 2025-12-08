@@ -6,7 +6,9 @@
 #include "../algorithms/sobel.hpp"
 #include "../utils/logger.hpp"
 
-MotionThread::MotionThread(SharedData& data) : sharedData(data) {}
+MotionThread::MotionThread(SharedData& data) : sharedData(data) {
+    setTickRate(Config::get().frequencies.motion_fps);
+}
 
 MotionThread::~MotionThread() {
     stop();
@@ -19,48 +21,15 @@ void MotionThread::start() {
     Logger::info("Motion thread started", "Motion");
 }
 
-void MotionThread::stop() {
-    if (!running.load()) return;
-    running.store(false);
-    if (workerThread.joinable()) {
-        workerThread.join();
-    }
-    Logger::info("Motion thread stopped", "Motion");
-}
-
-bool MotionThread::isRunning() const {
-    return running.load();
-}
-
 void MotionThread::runLoop() {
-    static bool firstRun = true;
-    
     while (running.load()) {
-        if (hasNewFrame()) {
-            auto start = std::chrono::high_resolution_clock::now();
-            
-            // Force Sobel on first frame
-            if (firstRun) {
-                Sobel::calculateSobelEnergy(sharedData.getGray(), sharedData.getPixels());
-                sobelCounter.store(0);
-                firstRun = false;
-                Logger::info("Sobel initialized on first frame", "Motion");
-            }
-            
-            // refreshSobel();
-            updateMotionMap();
-            processMotion();
-            lastFrame.store(sharedData.getFrameCounter());
-            
-            auto end = std::chrono::high_resolution_clock::now();
-            auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
-            
-            static int perfCounter = 0;
-            if (++perfCounter % 100 == 0) {
-                Logger::info("Motion processing: " + std::to_string(duration.count()) + "μs", "Perf");
-            }
+        if (!shouldTick()) {
+            std::this_thread::sleep_for(std::chrono::microseconds(100));
+            continue;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        
+        updateMotionMap();
+        processMotion();
     }
 }
 
@@ -148,6 +117,10 @@ void MotionThread::processMotion() {
             pixel.importanceCurrent = pixel.importanceBase + 
                                      pixel.currentMotion + 
                                      pixel.motionResidue;
+
+            if (!sharedData.isValidatorActive()) {
+                continue;
+            }
             
             // Validation check (use raw values)
             float motionValueRaw = motionPtr[y * stride + x];

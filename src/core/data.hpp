@@ -39,8 +39,8 @@ private:
     std::condition_variable validationCondition;
     
     std::atomic<int> frameCounter{0};
+    std::atomic<bool> validatorActive{false};
     std::atomic<bool> hasValidationWork{false};
-
 public:
     void allocate(int w, int h);
     
@@ -93,4 +93,7 @@ public:
     
     cv::Mat getImportanceVisualization() const;
     void rebuildStructure(const std::vector<std::vector<bool>>& newValidity, const int newWidth);
+
+    void setValidatorActive(bool active) { validatorActive.store(active); }
+    bool isValidatorActive() const { return validatorActive.load(); }
 };

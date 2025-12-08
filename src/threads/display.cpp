@@ -3,6 +3,7 @@
 DisplayThread::DisplayThread(SharedData& data, OpenCV& cameraRef) 
     : sharedData(data), camera(cameraRef) {
     frameDuration = std::chrono::microseconds(static_cast<int>(1000000.0 / targetFps));
+    setTickRate(Config::get().frequencies.display_fps);
 }
 
 DisplayThread::~DisplayThread() {
@@ -20,17 +21,6 @@ void DisplayThread::start() {
     running.store(true);
     workerThread = std::thread(&DisplayThread::runLoop, this);
     Logger::info("Thread started at " + std::to_string(targetFps) + " FPS", "Display");
-}
-
-void DisplayThread::stop() {
-    if (!running.load()) return;
-    
-    running.store(false);
-    if (workerThread.joinable()) {
-        workerThread.join();
-    }
-    displayManager.cleanup();
-    Logger::info("Thread stopped", "Display");
 }
 
 void DisplayThread::setFps(double fps) {
@@ -56,7 +46,8 @@ void DisplayThread::runLoop() {
         displayManager.showFrame("Packed", packed);
         displayManager.showFrame("Importance", importance);
         displayManager.showFrame("Revalidated", revalidated);
-        
+        // displayManager.showFrame("Smoothed Importance", smoothedVis);
+
         if (!displayManager.handleEvents()) {
             running.store(false);
             break;

@@ -1,22 +1,19 @@
 #pragma once
 #include "../core/data.hpp"
+#include "../utils/config.hpp"
+#include "base.hpp"
 #include <thread>
 #include <atomic>
 
-class ValidatorThread {
+class ValidatorThread : public BaseThread {
 private:
     SharedData& sharedData;
-    std::thread workerThread;
-    std::atomic<bool> running{false};
 
 public:
     ValidatorThread(SharedData& data);
     ~ValidatorThread();
-    
-    void start();
-    void stop();
-    bool isRunning() const;
 
+    void start() override;
 private:
     void runLoop();
     void processQueue();

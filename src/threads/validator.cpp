@@ -5,7 +5,7 @@
 ValidatorThread::ValidatorThread(SharedData& data) : sharedData(data) {}
 
 ValidatorThread::~ValidatorThread() {
-    stop();
+    // stop();
 }
 
 void ValidatorThread::start() {
@@ -13,18 +13,6 @@ void ValidatorThread::start() {
     running.store(true);
     workerThread = std::thread(&ValidatorThread::runLoop, this);
     Logger::info("Validator thread started", "Validator");
-}
-
-void ValidatorThread::stop() {
-    if (!running.load()) return;
-    running.store(false);
-    sharedData.getValidationCondition().notify_all();
-    if (workerThread.joinable()) workerThread.join();
-    Logger::info("Validator thread stopped", "Validator");
-}
-
-bool ValidatorThread::isRunning() const {
-    return running.load();
 }
 
 void ValidatorThread::runLoop() {
