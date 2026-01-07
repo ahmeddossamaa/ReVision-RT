@@ -1,22 +1,22 @@
 #pragma once
 #include "../core/data.hpp"
+#include "strategies/seamSelection/seam.selection.strategy.hpp"
+#include "strategies/seamSelection/basic.seam.selection.strategy.hpp"
+#include "strategies/seamSelection/random.seam.selection.strategy.hpp"
 #include <vector>
 
 class SeamCarving {
 public:
-    // Calculate DP energy (bottom-up) for all pixels
     static void calculateEnergy(
         std::vector<std::vector<PixelCore*>>& packedPixels,
         int width, int height
     );
-    
-    // Incremental energy calculation (christmas tree optimization - TODO)
+
     static void calculateEnergyIncremental(
         std::vector<std::vector<PixelCore*>>& packedPixels,
         int width, int height
     );
-    
-    // Combined: calculate energy + find seam + remove it
+
     static void invalidateSeam(
         std::vector<std::vector<PixelCore*>>& packedPixels,
         std::vector<std::vector<bool>>& pixelValidity,
@@ -24,13 +24,18 @@ public:
         std::vector<float>& spatialDensity,
         std::vector<float>& spatialPenalty,
         int width, int height,
-        int targetWidth
+        int targetWidth,
+        SeamSelectionStrategy& strategy = defaultStrategy()
     );
 
 private:
-    // Calculate forward energy for a single pixel
     static float calculateForwardEnergyForPixel(
         const std::vector<std::vector<PixelCore*>>& packedPixels,
         int x, int y, int width, int height
     );
+    
+    static SeamSelectionStrategy& defaultStrategy() {
+        static BasicSeamSelectionStrategy instance;
+        return instance;
+    }
 };

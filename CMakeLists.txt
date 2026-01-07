@@ -30,6 +30,7 @@ add_library(seam_carving_core
     src/output/displayManager.cpp
 
     # Threading
+    src/threads/carver.cpp
     src/threads/display.cpp
     src/threads/motion.cpp
     src/threads/retarget.cpp

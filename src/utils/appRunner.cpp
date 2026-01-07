@@ -1,9 +1,8 @@
 #include "appRunner.hpp"
 #include "../core/data.hpp"
 #include "../threads/display.hpp"
-#include "../threads/retarget.hpp"
+#include "../threads/carver.hpp"  // ← Changed
 #include "../threads/motion.hpp"
-#include "../threads/validator.hpp"
 #include "../utils/frameProcessor.hpp"
 #include "../algorithms/sobel.hpp"
 #include "../algorithms/energyFuser.hpp"
@@ -32,7 +31,6 @@ int AppRunner::run(bool isCamera, const float widthRatio, const std::string& vid
     FrameProcessor::convertToGray(scaled, sharedData.getGray());
     sharedData.getPreviousGray() = sharedData.getGray().clone();
     
-    // Initialize Sobel before any threads start
     Sobel::calculateSobelEnergy(sharedData.getGray(), sharedData.getPixels());
     EnergyFuser::fuseEnergy(sharedData.getPixels(), scaled.cols, scaled.rows);
     
@@ -40,28 +38,15 @@ int AppRunner::run(bool isCamera, const float widthRatio, const std::string& vid
     FrameProcessor::remapFrame(scaled, sharedData.getMapX(), sharedData.getMapY(), sharedData.getPacked());
     
     DisplayThread display(sharedData, source);
-    RetargetThread retarget(sharedData);
+    CarverThread carver(sharedData);  // ← Single unified thread
     MotionThread motion(sharedData);
-    ValidatorThread validator(sharedData);
     
     int targetWidth = static_cast<int>(scaled.cols * widthRatio);
-    retarget.setTargetWidth(targetWidth);
+    carver.setTargetWidth(targetWidth);  // ← Set target
     
     display.start();
-    retarget.start();
+    carver.start();  // ← Starts in INITIAL_CARVING, auto-transitions to MAINTENANCE
     motion.start();
-    
-    // Logger::info("Waiting for retarget to reach target width: " + std::to_string(targetWidth), "AppRunner");
-    
-    // // Wait for retarget to hit target before starting validator
-    // while (display.isRunning() && !retarget.hasReachedTarget()) {
-    //     std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    // }
-    
-    // if (display.isRunning()) {
-    //     Logger::info("Target width reached, starting validator", "AppRunner");
-    //     validator.start();
-    // }
     
     // Main frame processing loop
     while (display.isRunning()) {
@@ -87,20 +72,14 @@ int AppRunner::run(bool isCamera, const float widthRatio, const std::string& vid
         }
         
         FrameProcessor::remapFrame(scaled, sharedData.getMapX(), sharedData.getMapY(), sharedData.getPacked());
-
-        if (!sharedData.isValidatorActive() && retarget.hasReachedTarget()) {
-            validator.start();
-            sharedData.setValidatorActive(true);
-        }
     }
     
-    // Shutdown in reverse order
+    // Shutdown
     Logger::info("Shutting down threads", "AppRunner");
-    motion.stop();
-    retarget.stop();
-    validator.stop();
+    motion.stop();   // Stop queuing validation work
+    carver.stop();   // Stop all seam operations
     display.stop();
-    source.release();
     
+    source.release();
     return 0;
 }

@@ -6,6 +6,12 @@
 #include "../algorithms/sobel.hpp"
 #include "../utils/logger.hpp"
 
+namespace {
+    constexpr float MOTION_GAIN = 1.0f;
+    constexpr float MOTION_CAP = 2.0f;
+    constexpr float RESIDUE_CAP = 1.0f;
+}
+
 MotionThread::MotionThread(SharedData& data) : sharedData(data) {
     setTickRate(Config::get().frequencies.motion_fps);
 }
@@ -14,6 +20,7 @@ MotionThread::~MotionThread() {
     stop();
 }
 
+// spawns the motion processing thread
 void MotionThread::start() {
     if (running.load()) return;
     running.store(true);
@@ -21,140 +28,137 @@ void MotionThread::start() {
     Logger::info("Motion thread started", "Motion");
 }
 
+// main loop that updates motion map and processes pixels each tick
 void MotionThread::runLoop() {
     while (running.load()) {
         if (!shouldTick()) {
-            std::this_thread::sleep_for(std::chrono::microseconds(100));
+            std::this_thread::sleep_for(std::chrono::microseconds(16));
             continue;
         }
-        
         updateMotionMap();
         processMotion();
     }
 }
 
+// checks if at least 2 frames have passed since last processing
 bool MotionThread::hasNewFrame() const {
-    // Skip exactly one frame
     return (sharedData.getFrameCounter() - lastFrame.load()) >= 2;
 }
 
+// recalculates sobel energy at adaptive intervals based on motion variance
 void MotionThread::refreshSobel() {
-    // Get variance for adaptive Sobel interval
     float variance = MotionStatistics::getVariance();
-    
-    // Adaptive Sobel calculation: high variance = more frequent updates
-    float normalizedVariance = std::min(1.0f, variance * 10.0f);  // variance now in [0,1], scale by 10 for sensitivity
+    float normalizedVariance = std::min(1.0f, variance * 10.0f);
     int adaptiveInterval = static_cast<int>(60.0f * exp2f(-normalizedVariance * 2.0f));
     
     sobelCounter.fetch_add(1);
     if (sobelCounter.load() >= adaptiveInterval) {
         Sobel::calculateSobelEnergy(sharedData.getGray(), sharedData.getPixels());
         sobelCounter.store(0);
-        
         Logger::debug("Sobel recalculated at variance=" + std::to_string(variance) + 
                      ", interval=" + std::to_string(adaptiveInterval), "Motion");
     }
 }
 
+// computes frame difference between current and previous grayscale frames
 void MotionThread::updateMotionMap() {
     cv::Mat& gray = sharedData.getGray();
     cv::Mat& previousGray = sharedData.getPreviousGray();
     cv::Mat& motionMap = sharedData.getMotionMap();
     
     if (previousGray.empty() || gray.empty()) return;
-    
     if (previousGray.size() == gray.size()) {
         cv::absdiff(gray, previousGray, motionMap);
     }
-    
     previousGray = gray.clone();
 }
 
+// reads raw motion value from motion map at given coordinates
+float MotionThread::getMotionValueRaw(const uchar* motionPtr, int stride, int x, int y) {
+    return static_cast<float>(motionPtr[y * stride + x]);
+}
+
+// normalizes raw motion value to [0,1] range
+float MotionThread::normalizeMotion(float rawValue) {
+    return rawValue / 255.0f;
+}
+
+// applies exponential decay and accumulates new motion contribution
+float MotionThread::decayAndAccumulate(float current, float newValue, float decayFactor, float cap) {
+    return std::min(cap, current * decayFactor + newValue);
+}
+
+// updates pixel's current motion with decay
+void MotionThread::updateCurrentMotion(PixelCore& pixel, float scaledMotion, float alpha) {
+    pixel.currentMotion = decayAndAccumulate(pixel.currentMotion, scaledMotion, alpha, MOTION_CAP);
+}
+
+// updates pixel's motion residue with decay
+void MotionThread::updateMotionResidue(PixelCore& pixel, float scaledMotion, float beta, float gamma) {
+    pixel.motionResidue = decayAndAccumulate(pixel.motionResidue, scaledMotion * gamma, beta, RESIDUE_CAP);
+}
+
+// computes final importance by combining base, motion, and residue
+void MotionThread::updateImportance(PixelCore& pixel) {
+    pixel.importanceCurrent = pixel.importanceBase + pixel.currentMotion + pixel.motionResidue;
+}
+
+// checks if pixel needs validation and queues it if motion exceeds threshold
+void MotionThread::checkAndQueueForValidation(PixelCore& pixel, float motionRaw, float thresholdRaw) {
+    if (motionRaw > thresholdRaw && 
+        !sharedData.getValidity()[pixel.originalX][pixel.originalY]) {
+        sharedData.queuePixelForValidation(&pixel);
+    }
+}
+
+// processes single pixel: updates motion values, importance, and validation
+void MotionThread::processPixel(PixelCore& pixel, float motionRaw, float thresholdRaw,
+                                 float alpha, float beta, float gamma) {
+    float motionNorm = normalizeMotion(motionRaw);
+    float scaledMotion = motionNorm * MOTION_GAIN;
+    
+    updateCurrentMotion(pixel, scaledMotion, alpha);
+    updateMotionResidue(pixel, scaledMotion, beta, gamma);
+    updateImportance(pixel);
+    checkAndQueueForValidation(pixel, motionRaw, thresholdRaw);
+}
+
+// iterates over all pixels and processes their motion
+void MotionThread::processAllPixels(const uchar* motionPtr, int stride, int w, int h,
+                                     float thresholdRaw, float alpha, float beta, float gamma) {
+    auto& pixels = sharedData.getPixels();
+    
+    for (int x = 0; x < w && x < static_cast<int>(pixels.size()); ++x) {
+        for (int y = 0; y < h && y < static_cast<int>(pixels[x].size()); ++y) {
+            float motionRaw = getMotionValueRaw(motionPtr, stride, x, y);
+            processPixel(pixels[x][y], motionRaw, thresholdRaw, alpha, beta, gamma);
+        }
+    }
+}
+
+// main motion processing: updates stats, computes params, processes all pixels
 void MotionThread::processMotion() {
     cv::Mat& motionMap = sharedData.getMotionMap();
     auto& pixels = sharedData.getPixels();
     
     if (motionMap.empty() || pixels.empty()) return;
     
-    int frameCount = sharedData.getFrameCounter();
-    MotionStatistics::updateStatistics(motionMap, frameCount);
+    MotionStatistics::updateStatistics(motionMap, sharedData.getFrameCounter());
     
     float variance = MotionStatistics::getVariance();
-    float thresholdRaw = MotionStatistics::getThreshold();  // [0, 255]
-    float threshold = thresholdRaw / 255.0f;  // NORMALIZE: [0, 1]
-    
+    float thresholdRaw = MotionStatistics::getThreshold();
     float alpha = MotionParameters::calculateAlpha(variance);
-    float beta = MotionParameters::calculateBeta(alpha);
+    float beta = MotionParameters::calculateBeta(variance);
     float gamma = MotionParameters::calculateGamma(variance);
     
-    int w = sharedData.getWidth();
-    int h = sharedData.getHeight();
-    
-    const uchar* motionPtr = motionMap.ptr<uchar>();
-    int stride = motionMap.cols;
-    
-    constexpr float MOTION_GAIN = 1.0f;
-    constexpr float MOTION_CAP = 2.0f;
-    constexpr float RESIDUE_CAP = 1.0f;
-    
-    for (int x = 0; x < w && x < static_cast<int>(pixels.size()); ++x) {
-        for (int y = 0; y < h && y < static_cast<int>(pixels[x].size()); ++y) {
-            float motionValue = motionPtr[y * stride + x] / 255.0f;  // [0,1]
-            PixelCore& pixel = pixels[x][y];
-            
-            // float hasMotion = (motionValue > threshold) ? 1.0f : 0.0f;  // Now correct comparison
-            float scaledMotion = motionValue * MOTION_GAIN;
-            
-            pixel.currentMotion = std::min(MOTION_CAP, 
-                                          pixel.currentMotion * alpha + scaledMotion);
-            pixel.motionResidue = std::min(RESIDUE_CAP, 
-                                          pixel.motionResidue * beta + scaledMotion * gamma);
-
-            if (scaledMotion > 0) {
-                pixel.importanceBase = std::max(pixel.importanceBase, pixel.importanceBase - scaledMotion * gamma);
-            }
-            
-            pixel.importanceCurrent = pixel.importanceBase + 
-                                     pixel.currentMotion + 
-                                     pixel.motionResidue;
-
-            if (!sharedData.isValidatorActive()) {
-                continue;
-            }
-            
-            // Validation check (use raw values)
-            float motionValueRaw = motionPtr[y * stride + x];
-            if (
-                motionValueRaw > thresholdRaw && 
-                !sharedData.getValidity()[pixel.originalX][pixel.originalY]
-            ) {
-                sharedData.queuePixelForValidation(&pixel);
-            }
-        }
-    }
-    
-    // Debug logging
-    static int debugCounter = 0;
-    if (++debugCounter % 30 == 0) {
-        int midX = w / 2;
-        int midY = h / 2;
-        
-        PixelCore& staticPixel = pixels[10][10];
-        PixelCore& centerPixel = pixels[midX][midY];
-        
-        Logger::info("Static[10,10]: base=" + std::to_string(staticPixel.importanceBase) +
-                     ", motion=" + std::to_string(staticPixel.currentMotion) +
-                     ", residue=" + std::to_string(staticPixel.motionResidue) +
-                     ", final=" + std::to_string(staticPixel.importanceCurrent), "Debug");
-        
-        Logger::info("Center[" + std::to_string(midX) + "," + std::to_string(midY) + 
-                     "]: base=" + std::to_string(centerPixel.importanceBase) +
-                     ", motion=" + std::to_string(centerPixel.currentMotion) +
-                     ", residue=" + std::to_string(centerPixel.motionResidue) +
-                     ", final=" + std::to_string(centerPixel.importanceCurrent), "Debug");
-        
-        Logger::info("Sobel counter: " + std::to_string(sobelCounter.load()) + 
-                     ", Variance: " + std::to_string(variance) +
-                     ", Threshold (norm): " + std::to_string(threshold), "Debug");
-    }
+    processAllPixels(
+        motionMap.ptr<uchar>(), 
+        motionMap.cols,
+        sharedData.getWidth(), 
+        sharedData.getHeight(),
+        thresholdRaw, 
+        alpha, 
+        beta, 
+        gamma
+    );
 }

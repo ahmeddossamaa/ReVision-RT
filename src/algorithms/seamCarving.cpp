@@ -1,6 +1,5 @@
 #include "seamCarving.hpp"
 #include "../utils/logger.hpp"
-#include <random>
 
 void SeamCarving::calculateEnergy(
     std::vector<std::vector<PixelCore*>>& packedPixels,
@@ -32,84 +31,29 @@ void SeamCarving::invalidateSeam(
     std::vector<std::vector<bool>>& pixelValidity,
     cv::Mat& revalidatedMap,
     std::vector<float>& seamDensity,
-    std::vector<float>& spatialPenalty,  // External penalty vector
+    std::vector<float>& spatialPenalty,
     int width, int height,
-    int targetWidth) {
+    int targetWidth,
+    SeamSelectionStrategy& strategy) {
     
     if (width <= 1 || height <= 1 || packedPixels.empty()) return;
     if (width <= targetWidth) return;
     
     calculateEnergy(packedPixels, width, height);
     
-    int seamsToRemove = width - targetWidth;
-    float ratio = static_cast<float>(seamsToRemove) / width;
-    
-    // Collect bottom row with combined scoring
     std::vector<std::pair<float, int>> bottomRow;
     bottomRow.reserve(width);
-    
-    constexpr float LAMBDA = 0.5f;  // Density penalty weight
-    
+
     for (int x = 0; x < width; ++x) {
         PixelCore* pixel = packedPixels[x][0];
         if (!pixel) continue;
-        
-        int origX = pixel->originalX;
-        if (origX < 0 || origX >= spatialPenalty.size()) continue;
-        
-        float densityPenalty = (origX < seamDensity.size()) 
-            ? LAMBDA * seamDensity[origX] 
-            : 0.0f;
-        
-        // Apply both energy, density, and external spatial penalty
-        float score = pixel->energy + densityPenalty + spatialPenalty[origX];
-        bottomRow.push_back({score, x});
+        bottomRow.push_back({pixel->energy, x});
     }
-    
+
     if (bottomRow.empty()) return;
-    
-    // Find threshold for bottom ratio%
-    int candidateCount = static_cast<int>(bottomRow.size() * ratio);
-    if (candidateCount < 1) candidateCount = 1;
-    
-    std::nth_element(bottomRow.begin(),
-                     bottomRow.begin() + candidateCount,
-                     bottomRow.end(),
-                     [](const auto& a, const auto& b) { return a.first < b.first; });
-    
-    float threshold = bottomRow[candidateCount - 1].first;
-    
-    // Collect candidates below threshold
-    std::vector<int> candidates;
-    candidates.reserve(candidateCount);
-    for (const auto& [score, x] : bottomRow) {
-        if (score <= threshold) {
-            candidates.push_back(x);
-        }
-    }
-    
-    if (candidates.empty()) {
-        candidates.push_back(bottomRow[0].second);
-    }
-    
-    // Random selection from candidates
-    static std::random_device rd;
-    static std::mt19937 gen(rd());
-    std::uniform_int_distribution<> distr(0, candidates.size() - 1);
-    int currentX = candidates[distr(gen)];
-    
-    // Update density for selected column
-    PixelCore* startPixel = packedPixels[currentX][0];
-    if (startPixel && startPixel->originalX >= 0 && startPixel->originalX < seamDensity.size()) {
-        constexpr int WINDOW = 7;
-        int origX = startPixel->originalX;
-        for (int dx = -WINDOW; dx <= WINDOW; ++dx) {
-            int x = origX + dx;
-            if (x >= 0 && x < seamDensity.size()) {
-                seamDensity[x] += 1.0f;
-            }
-        }
-    }
+
+    int currentX = strategy.select(bottomRow);
+    if (currentX < 0) return;
     
     // Trace seam upward
     PixelCore* prevPixel = nullptr;
