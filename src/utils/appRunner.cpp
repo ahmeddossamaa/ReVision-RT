@@ -1,7 +1,8 @@
 #include "appRunner.hpp"
 #include "../core/data.hpp"
+#include "../utils/parameterManager.hpp"
 #include "../threads/display.hpp"
-#include "../threads/carver.hpp"  // ← Changed
+#include "../threads/carver.hpp"
 #include "../threads/motion.hpp"
 #include "../utils/frameProcessor.hpp"
 #include "../algorithms/sobel.hpp"
@@ -13,6 +14,7 @@
 
 int AppRunner::run(bool isCamera, const float widthRatio, const std::string& videoPath) {
     OpenCV source;
+    
     if (isCamera) {
         if (!source.init_camera(0)) return 1;
     } else {
@@ -27,7 +29,6 @@ int AppRunner::run(bool isCamera, const float widthRatio, const std::string& vid
     SharedData sharedData;
     sharedData.allocate(scaled.cols, scaled.rows);
     sharedData.getInput() = scaled;
-    
     FrameProcessor::convertToGray(scaled, sharedData.getGray());
     sharedData.getPreviousGray() = sharedData.getGray().clone();
     
@@ -37,18 +38,19 @@ int AppRunner::run(bool isCamera, const float widthRatio, const std::string& vid
     FrameProcessor::buildCoordMaps(scaled.size(), sharedData.getMapX(), sharedData.getMapY());
     FrameProcessor::remapFrame(scaled, sharedData.getMapX(), sharedData.getMapY(), sharedData.getPacked());
     
+    ParameterManager params;
+    
     DisplayThread display(sharedData, source);
-    CarverThread carver(sharedData);  // ← Single unified thread
-    MotionThread motion(sharedData);
+    CarverThread carver(sharedData, params);
+    MotionThread motion(sharedData, params);
     
     int targetWidth = static_cast<int>(scaled.cols * widthRatio);
-    carver.setTargetWidth(targetWidth);  // ← Set target
+    carver.setTargetWidth(targetWidth);
     
     display.start();
-    carver.start();  // ← Starts in INITIAL_CARVING, auto-transitions to MAINTENANCE
+    carver.start();
     motion.start();
     
-    // Main frame processing loop
     while (display.isRunning()) {
         if (!source.should_process_frame()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -74,12 +76,11 @@ int AppRunner::run(bool isCamera, const float widthRatio, const std::string& vid
         FrameProcessor::remapFrame(scaled, sharedData.getMapX(), sharedData.getMapY(), sharedData.getPacked());
     }
     
-    // Shutdown
     Logger::info("Shutting down threads", "AppRunner");
-    motion.stop();   // Stop queuing validation work
-    carver.stop();   // Stop all seam operations
+    motion.stop();
+    carver.stop();
     display.stop();
-    
     source.release();
+    
     return 0;
 }

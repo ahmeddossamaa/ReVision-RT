@@ -3,7 +3,10 @@
 #include "../algorithms/seamCarving.hpp"
 #include "../utils/logger.hpp"
 
-CarverThread::CarverThread(SharedData& data) : sharedData(data) {
+CarverThread::CarverThread(SharedData& data, ParameterManager& params) 
+    : sharedData(data)
+    , params(params)
+    , fpsTracker(10.0f, 0.9f) {
     setTickRate(Config::get().frequencies.seam_carving_fps);
 }
 
@@ -25,16 +28,18 @@ void CarverThread::runLoop() {
         int currentWidth = sharedData.getWidth();
         int target = targetWidth.load();
         
-        // State transition: reached target?
         if (currentWidth <= target && state.load() == CarverState::INITIAL_CARVING) {
             state.store(CarverState::MAINTENANCE);
             Logger::info("Reached target width, entering maintenance mode", "Carver");
         }
         
-        // INITIAL_CARVING: aggressive removal until target
         if (state.load() == CarverState::INITIAL_CARVING) {
             if (currentWidth > target) {
                 removeSeam();
+                
+                fpsTracker.tick();
+                params.reportRetargetFps(fpsTracker.getFps());
+                
                 std::this_thread::yield();
             } else {
                 std::this_thread::sleep_for(std::chrono::microseconds(100));
@@ -42,13 +47,16 @@ void CarverThread::runLoop() {
             continue;
         }
         
-        // MAINTENANCE: process validation queue at tick rate
         if (!shouldTick()) {
             std::this_thread::sleep_for(std::chrono::microseconds(100));
             continue;
         }
         
         processValidationQueue();
+        
+        fpsTracker.tick();
+        params.reportRetargetFps(fpsTracker.getFps());
+        
         std::this_thread::sleep_for(std::chrono::microseconds(100));
     }
 }
@@ -121,17 +129,15 @@ void CarverThread::revalidateAndRemove(PixelCore* start) {
     std::lock_guard<std::mutex> lock(sharedData.getStructureMutex());
     
     auto& pixels = sharedData.getPixels();
-    auto validity = sharedData.getValidity();  // copy
+    auto validity = sharedData.getValidity();
     int width = sharedData.getWidth();
     int height = sharedData.getHeight();
     
-    // Check if already valid
     if (validity[start->originalX][start->originalY]) {
         Logger::warn("Pixel already valid, skipping", "Carver");
         return;
     }
     
-    // Step 1: Revalidate the seam
     int revalidated = 0;
     
     PixelCore* current = start;
@@ -152,7 +158,6 @@ void CarverThread::revalidateAndRemove(PixelCore* start) {
     
     int newWidth = width + 1;
     
-    // Step 2: Build temporary pixelPtrs from updated validity
     std::vector<std::vector<PixelCore*>> tempPixelPtrs(newWidth, std::vector<PixelCore*>(height, nullptr));
     
     for (int y = 0; y < height; ++y) {
@@ -165,7 +170,6 @@ void CarverThread::revalidateAndRemove(PixelCore* start) {
         }
     }
     
-    // Step 3: Find and remove a seam on the temp structure
     SeamCarving::calculateEnergy(tempPixelPtrs, newWidth, height);
     SeamCarving::invalidateSeam(
         tempPixelPtrs,
@@ -175,10 +179,9 @@ void CarverThread::revalidateAndRemove(PixelCore* start) {
         sharedData.getSpatialPenalty(),
         newWidth,
         height,
-        width  // target back to original
+        width
     );
     
-    // Step 4: Single rebuild with final validity
     sharedData.rebuildStructure(validity, width);
     
     Logger::debug("Revalidated " + std::to_string(revalidated) + " pixels, swapped seam, width: " + 

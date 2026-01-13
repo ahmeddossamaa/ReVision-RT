@@ -7,6 +7,7 @@ struct PixelCore {
 
     float currentMotion = 0.0f;  // Fast-decaying motion
     float motionResidue = 0.0f;  // Slow-decaying memory
+    float motionAccumulator = 0.0f;
     
     bool energyDirty = true;
     

@@ -1,7 +1,9 @@
 // carver.hpp
 #pragma once
 #include "../core/data.hpp"
+#include "../utils/parameterManager.hpp"
 #include "../utils/config.hpp"
+#include "../utils/fpsTracker.hpp"
 #include "base.hpp"
 #include <thread>
 #include <atomic>
@@ -14,12 +16,15 @@ enum class CarverState {
 class CarverThread : public BaseThread {
 private:
     SharedData& sharedData;
+    ParameterManager& params;
+    FpsTracker fpsTracker;
+    
     std::atomic<int> targetWidth{550};
     std::atomic<int> seamsRemoved{0};
     std::atomic<CarverState> state{CarverState::INITIAL_CARVING};
 
 public:
-    CarverThread(SharedData& data);
+    CarverThread(SharedData& data, ParameterManager& params);
     ~CarverThread();
     
     void start() override;

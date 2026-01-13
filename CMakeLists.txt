@@ -39,9 +39,11 @@ add_library(seam_carving_core
     # Utilities
     src/utils/appRunner.cpp
     src/utils/config.cpp
+    src/utils/fpsTracker.cpp
     src/utils/frameProcessor.cpp
     src/utils/logger.cpp
     src/utils/opencv.cpp
+    src/utils/parameterManager.cpp
     src/utils/visual.cpp
 
     src/seamCarvingApp.cpp
