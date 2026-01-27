@@ -37,7 +37,7 @@ public:
     int get_width() const { return frame_width; }
     int get_height() const { return frame_height; }
     bool is_ready() const { return initialized.load(); }
-    double get_actual_fps() const;
+    double get_fps() const;
     int get_frames_captured() const { return frames_captured.load(); }
     
     // Cleanup

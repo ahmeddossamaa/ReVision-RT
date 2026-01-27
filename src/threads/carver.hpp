@@ -31,6 +31,7 @@ public:
     void setTargetWidth(int width) { targetWidth.store(width); }
     int getTargetWidth() const { return targetWidth.load(); }
     int getSeamsRemoved() const { return seamsRemoved.load(); }
+    CarverState getState() const { return state.load(); }
     bool hasReachedTarget() const { return state.load() == CarverState::MAINTENANCE; }
 
 private:

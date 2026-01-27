@@ -61,7 +61,7 @@ void run_video_test() {
         DisplayThread display(shared_data, video_player);
         
         // Set appropriate FPS
-        double video_fps = video_player.get_actual_fps();
+        double video_fps = video_player.get_fps();
         if (video_fps <= 0) video_fps = 30.0; // Default fallback
         
         video_player.set_target_fps(video_fps);
@@ -224,7 +224,7 @@ void run_pattern_test() {
     // Print final stats
     std::cout << "\n=== Final Stats ===" << std::endl;
     std::cout << "Frames rendered: " << display.get_frames_rendered() << std::endl;
-    std::cout << "Average FPS: " << display.get_actual_fps() << std::endl;
+    std::cout << "Average FPS: " << display.get_fps() << std::endl;
     std::cout << "Average frame time: " << display.get_avg_frame_time() << "ms" << std::endl;
     
     display.stop();

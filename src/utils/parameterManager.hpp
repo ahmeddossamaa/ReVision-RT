@@ -11,7 +11,7 @@ private:
     std::atomic<float> retargetFps{10.0f};
     
     // Tunables
-    std::atomic<float> halfLifeMultiplier{4.0f};  // k: how many retarget cycles for 50% decay
+    std::atomic<float> halfLifeMultiplier{8.0f};  // k: how many retarget cycles for 50% decay
     std::atomic<float> emaSmoothingAlpha{0.85f};  // α_ema: threshold smoothing
     std::atomic<float> triggerSensitivity{1.0f};  // c: std multiplier for trigger
     

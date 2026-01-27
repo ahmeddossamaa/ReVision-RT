@@ -130,6 +130,7 @@ void CarverThread::revalidateAndRemove(PixelCore* start) {
     
     auto& pixels = sharedData.getPixels();
     auto validity = sharedData.getValidity();
+    cv::Mat& revalidatedMap = sharedData.getRevalidated();
     int width = sharedData.getWidth();
     int height = sharedData.getHeight();
     
@@ -143,6 +144,7 @@ void CarverThread::revalidateAndRemove(PixelCore* start) {
     PixelCore* current = start;
     while (current) {
         validity[current->originalX][current->originalY] = true;
+        revalidatedMap.at<cv::Vec3b>(current->originalY, current->originalX) = cv::Vec3b(255, 0, 0);
         revalidated++;
         current = current->seamUp;
     }
@@ -150,6 +152,7 @@ void CarverThread::revalidateAndRemove(PixelCore* start) {
     current = start->seamDown;
     while (current) {
         validity[current->originalX][current->originalY] = true;
+        revalidatedMap.at<cv::Vec3b>(current->originalY, current->originalX) = cv::Vec3b(255, 0, 0);
         revalidated++;
         current = current->seamDown;
     }
