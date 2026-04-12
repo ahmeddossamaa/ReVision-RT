@@ -63,7 +63,8 @@ void CarverThread::runLoop() {
 
 void CarverThread::removeSeam() {
     std::lock_guard<std::mutex> lock(sharedData.getStructureMutex());
-    
+    sharedData.snapshotImportance();
+
     auto& pixelPtrs = sharedData.getPixelPtrs();
     auto& validity = sharedData.getValidity();
     int width = sharedData.getWidth();
@@ -100,24 +101,16 @@ void CarverThread::removeSeam() {
 }
 
 void CarverThread::processValidationQueue() {
-    Logger::info("Processing validation queue, state=" + 
-                 std::to_string(state.load() == CarverState::MAINTENANCE), "Carver");
-    
     int processed = 0;
-    while (PixelCore* pixel = sharedData.getNextPixelForValidation()) {
-        processed++;
-        Logger::info("Processing queued pixel #" + std::to_string(processed), "Carver");
-        
-        if (!pixel) {
-            Logger::warn("Null pixel in queue", "Carver");
-            continue;
-        }
+    int maxIterations = 5;
+    
+    for (int i = 0; i < maxIterations; ++i) {
+        PixelCore* pixel = sharedData.getNextPixelForValidation();
+        if (!pixel) break;
         
         revalidateAndRemove(pixel);
-        std::this_thread::yield();
+        processed++;
     }
-    
-    Logger::info("Queue empty after processing " + std::to_string(processed) + " pixels", "Carver");
 }
 
 void CarverThread::revalidateAndRemove(PixelCore* start) {
@@ -127,7 +120,8 @@ void CarverThread::revalidateAndRemove(PixelCore* start) {
     }
     
     std::lock_guard<std::mutex> lock(sharedData.getStructureMutex());
-    
+    sharedData.snapshotImportance();
+
     auto& pixels = sharedData.getPixels();
     auto validity = sharedData.getValidity();
     cv::Mat& revalidatedMap = sharedData.getRevalidated();
@@ -135,7 +129,7 @@ void CarverThread::revalidateAndRemove(PixelCore* start) {
     int height = sharedData.getHeight();
     
     if (validity[start->originalX][start->originalY]) {
-        Logger::warn("Pixel already valid, skipping", "Carver");
+        // Logger::warn("Pixel already valid, skipping", "Carver");
         return;
     }
     
@@ -173,7 +167,6 @@ void CarverThread::revalidateAndRemove(PixelCore* start) {
         }
     }
     
-    SeamCarving::calculateEnergy(tempPixelPtrs, newWidth, height);
     SeamCarving::invalidateSeam(
         tempPixelPtrs,
         validity,

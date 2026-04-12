@@ -2,7 +2,7 @@
 #include <chrono>
 #include <iomanip>
 
-LogLevel Logger::currentLevel = LogLevel::INFO;
+LogLevel Logger::currentLevel = LogLevel::DEBUG;
 
 std::string Logger::getLevelString(LogLevel level) {
     switch (level) {

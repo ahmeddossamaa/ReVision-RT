@@ -98,6 +98,17 @@ cv::Mat SharedData::getImportanceVisualization() const {
     return importance;
 }
 
+void SharedData::snapshotImportance() {
+    int w = width.load();
+    int h = height.load();
+    for (int x = 0; x < w && x < (int)pixelPtrs.size(); ++x) {
+        for (int y = 0; y < h && y < (int)pixelPtrs[x].size(); ++y) {
+            PixelCore* p = pixelPtrs[x][y];
+            if (p) p->importanceSnapshot = p->importanceCurrent;
+        }
+    }
+}
+
 int SharedData::recountWidth() const {
     int maxWidth = 0;
     int h = height.load();
@@ -117,7 +128,7 @@ void SharedData::rebuildStructure(
     const std::vector<std::vector<bool>>& newValidity,
     int newWidth
 ) {
-    newWidth = std::min(newWidth, MAX_WIDTH);
+    newWidth = newWidth;
     validity = newValidity;
     width.store(newWidth);
     

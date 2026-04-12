@@ -93,6 +93,7 @@ public:
     
     cv::Mat getImportanceVisualization() const;
     void rebuildStructure(const std::vector<std::vector<bool>>& newValidity, const int newWidth);
+    void snapshotImportance();   // copies importanceCurrent → importanceSnapshot for all active pixelPtrs
 
     void setValidatorActive(bool active) { validatorActive.store(active); }
     bool isValidatorActive() const { return validatorActive.load(); }

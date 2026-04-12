@@ -13,7 +13,7 @@ void SeamCarving::calculateEnergy(
             if (!pixel) continue;
             
             pixel->energy = y == 0
-                ? pixel->importanceCurrent
+                ? pixel->importanceSnapshot
                 : calculateForwardEnergyForPixel(packedPixels, x, y, width, height);
         }
     }
@@ -105,7 +105,7 @@ float SeamCarving::calculateForwardEnergyForPixel(
     PixelCore* pixel = packedPixels[x][y];
     if (!pixel) return 0.0f;
     
-    float energy = pixel->importanceCurrent;
+    float energy = pixel->importanceSnapshot;
     
     if (y > 0 && x > 0 && x < width - 1) {
         PixelCore* left = packedPixels[x - 1][y];
@@ -115,11 +115,11 @@ float SeamCarving::calculateForwardEnergyForPixel(
         PixelCore* topRight = packedPixels[x + 1][y - 1];
         
         if (left && right && top && topLeft && topRight) {
-            float commonCost = std::abs(left->importanceCurrent - right->importanceCurrent);
+            float commonCost = std::abs(left->importanceSnapshot - right->importanceSnapshot);
             
-            float path1Cost = std::abs(left->importanceCurrent - top->importanceCurrent);
-            float path2Cost = std::abs(topLeft->importanceCurrent - topRight->importanceCurrent);
-            float path3Cost = std::abs(right->importanceCurrent - top->importanceCurrent);
+            float path1Cost = std::abs(left->importanceSnapshot - top->importanceSnapshot);
+            float path2Cost = std::abs(topLeft->importanceSnapshot - topRight->importanceSnapshot);
+            float path3Cost = std::abs(right->importanceSnapshot - top->importanceSnapshot);
             
             float minPathCost = std::min({path1Cost, path2Cost, path3Cost});
             

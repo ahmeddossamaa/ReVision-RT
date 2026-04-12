@@ -53,15 +53,21 @@ void MotionThread::initPrevMotion(int w, int h) {
 
 // computes frame difference
 void MotionThread::updateMotionMap() {
-    cv::Mat& gray = sharedData.getGray();
+    cv::Mat currentGray;
+    {
+        std::lock_guard<std::mutex> lock(sharedData.getDataMutex());
+        cv::Mat& gray = sharedData.getGray();
+        if (gray.empty()) return;
+        currentGray = gray.clone();
+    }
+
     cv::Mat& previousGray = sharedData.getPreviousGray();
     cv::Mat& motionMap = sharedData.getMotionMap();
-    
-    if (previousGray.empty() || gray.empty()) return;
-    if (previousGray.size() == gray.size()) {
-        cv::absdiff(gray, previousGray, motionMap);
-    }
-    previousGray = gray.clone();
+
+    if (!previousGray.empty() && previousGray.size() == currentGray.size())
+        cv::absdiff(currentGray, previousGray, motionMap);
+
+    previousGray = std::move(currentGray);
 }
 
 // reads raw motion value
@@ -81,7 +87,8 @@ void MotionThread::updateAccumulator(PixelCore& pixel, float motion, float beta)
 
 // computes final importance
 void MotionThread::updateImportance(PixelCore& pixel) {
-    pixel.importanceCurrent = pixel.importanceBase + pixel.motionAccumulator;
+    pixel.importanceBase    *= params.getBaseBeta();
+    pixel.importanceCurrent  = pixel.importanceBase + pixel.motionAccumulator;
 }
 
 // computes revalidation score
@@ -164,16 +171,19 @@ void MotionThread::processAllPixels(const uchar* motionPtr, int stride, int w, i
 void MotionThread::processMotion() {
     cv::Mat& motionMap = sharedData.getMotionMap();
     auto& pixels = sharedData.getPixels();
-    
+
     if (motionMap.empty() || pixels.empty()) return;
-    
+
+    int origW = (int)pixels.size();
+    int origH = (int)pixels[0].size();
+
     float beta = params.getBeta();
-    
+
     processAllPixels(
         motionMap.ptr<uchar>(),
         motionMap.cols,
-        sharedData.getWidth(),
-        sharedData.getHeight(),
+        origW,
+        origH,
         beta
     );
 }
