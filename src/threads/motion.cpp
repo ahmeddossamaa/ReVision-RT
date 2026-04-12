@@ -104,12 +104,12 @@ void MotionThread::updateAccumulator(PixelCore& pixel, float motion, float beta)
 }
 
 // computes final importance — absorbs importanceBase pulse then clears it
-void MotionThread::updateImportance(PixelCore& pixel, float motionNorm, float threshold) {
-    float filteredMotion = motionNorm  > threshold ? motionNorm              : 0.0f;
-    float filteredBase   = pixel.importanceBase > threshold ? pixel.importanceBase : 0.0f;
+void MotionThread::updateImportance(PixelCore& pixel, float motionNorm, float median) {
+    // Add only motion above the frame median — camera pan contributes 0
+    float filteredMotion = std::max(0.0f, motionNorm - median);
 
     pixel.importanceCurrent = pixel.importanceCurrent * params.getBeta()
-                            + filteredBase
+                            + pixel.importanceBase
                             + filteredMotion;
     pixel.importanceBase = 0.0f;
 }
@@ -128,66 +128,76 @@ void MotionThread::checkAndQueueForValidation(PixelCore& pixel, float score, flo
 
 // processes single pixel
 void MotionThread::processPixel(PixelCore& pixel, float motionRaw, float prevMotionVal,
-                                 float beta, float threshold, float& outScore) {
-    float motionNorm = motionRaw / 255.0f;
+                                 float beta, float median, float& outScore) {
+    float motionNorm   = motionRaw / 255.0f;
     float acceleration = computeAcceleration(motionNorm, prevMotionVal);
 
     updateAccumulator(pixel, motionNorm, beta);
-    updateImportance(pixel, motionNorm, threshold);
+    updateImportance(pixel, motionNorm, median);
 
     outScore = computeScore(acceleration, pixel.importanceCurrent);
+}
+
+// histogram median — O(n), no allocation
+float MotionThread::computeMedianMotion(const uchar* motionPtr, int stride, int w, int h) {
+    int hist[256] = {};
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x)
+            hist[motionPtr[y * stride + x]]++;
+
+    int half = (w * h) / 2;
+    int cumulative = 0;
+    for (int i = 0; i < 256; ++i) {
+        cumulative += hist[i];
+        if (cumulative >= half)
+            return i / 255.0f;
+    }
+    return 0.0f;
 }
 
 // iterates all pixels, collects scores for threshold computation
 void MotionThread::processAllPixels(const uchar* motionPtr, int stride, int w, int h, float beta) {
     auto& pixels = sharedData.getPixels();
     initPrevMotion(w, h);
-    
-    const float motionThreshold = Config::get().algorithm.movement_threshold / 255.0f;
 
-    float scoreSum = 0.0f;
-    float scoreSqSum = 0.0f;
-    int count = 0;
+    float alpha = params.getEmaSmoothingAlpha();
+    float c     = params.getTriggerSensitivity();
 
-    // First pass: update pixels, collect scores
+    float median   = computeMedianMotion(motionPtr, stride, w, h);
+    float scoreSum = 0.0f, scoreSqSum = 0.0f;
+    int   count    = 0;
+
     std::vector<std::vector<float>> scores(w, std::vector<float>(h, 0.0f));
 
     for (int x = 0; x < w && x < static_cast<int>(pixels.size()); ++x) {
         for (int y = 0; y < h && y < static_cast<int>(pixels[x].size()); ++y) {
-            float motionRaw = getMotionRaw(motionPtr, stride, x, y);
+            float motionRaw  = getMotionRaw(motionPtr, stride, x, y);
             float motionNorm = motionRaw / 255.0f;
 
-            processPixel(pixels[x][y], motionRaw, prevMotion[x][y], beta, motionThreshold, scores[x][y]);
-            
-            scoreSum += scores[x][y];
+            processPixel(pixels[x][y], motionRaw, prevMotion[x][y], beta, median, scores[x][y]);
+
+            scoreSum   += scores[x][y];
             scoreSqSum += scores[x][y] * scores[x][y];
             count++;
-            
+
             prevMotion[x][y] = motionNorm;
         }
     }
-    
-    // Compute threshold from EMA-smoothed stats
+
     if (count == 0) return;
-    
-    float frameMean = scoreSum / count;
-    float frameVariance = (scoreSqSum / count) - (frameMean * frameMean);
-    float frameStd = std::sqrt(std::max(0.0f, frameVariance));
-    
-    float alpha = params.getEmaSmoothingAlpha();
-    float c = params.getTriggerSensitivity();
-    
-    static float emaMean = 0.0f;
-    static float emaStd = 0.0f;
-    emaMean = alpha * emaMean + (1.0f - alpha) * frameMean;
-    emaStd = alpha * emaStd + (1.0f - alpha) * frameStd;
-    
-    float threshold = emaMean + c * emaStd;
-    
-    // Second pass: queue pixels exceeding threshold
+
+    // Update score EMA for revalidation threshold
+    float sMean = scoreSum / count;
+    float sVar  = (scoreSqSum / count) - (sMean * sMean);
+    scoreEmaMean = alpha * scoreEmaMean + (1.0f - alpha) * sMean;
+    scoreEmaStd  = alpha * scoreEmaStd  + (1.0f - alpha) * std::sqrt(std::max(0.0f, sVar));
+
+    float revalidationThreshold = scoreEmaMean + c * scoreEmaStd;
+
+    // Second pass: queue pixels exceeding revalidation threshold
     for (int x = 0; x < w && x < static_cast<int>(pixels.size()); ++x) {
         for (int y = 0; y < h && y < static_cast<int>(pixels[x].size()); ++y) {
-            checkAndQueueForValidation(pixels[x][y], scores[x][y], threshold);
+            checkAndQueueForValidation(pixels[x][y], scores[x][y], revalidationThreshold);
         }
     }
 }

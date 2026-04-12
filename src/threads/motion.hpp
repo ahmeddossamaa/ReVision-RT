@@ -20,6 +20,10 @@ private:
     // Previous motion for acceleration
     std::vector<std::vector<float>> prevMotion;
 
+    // EMA stats over scores — for revalidation queue threshold
+    float scoreEmaMean{0.0f};
+    float scoreEmaStd{0.0f};
+
 public:
     MotionThread(SharedData& data, ParameterManager& params);
     ~MotionThread();
@@ -35,11 +39,12 @@ private:
     float getMotionRaw(const uchar* ptr, int stride, int x, int y);
     float computeAcceleration(float currentMotion, float previousMotion);
     void updateAccumulator(PixelCore& pixel, float motion, float beta);
-    void updateImportance(PixelCore& pixel, float motionNorm, float threshold);
+    void updateImportance(PixelCore& pixel, float motionNorm, float median);
     float computeScore(float acceleration, float importance);
     void checkAndQueueForValidation(PixelCore& pixel, float score, float threshold);
-    
+
     void processPixel(PixelCore& pixel, float motionRaw, float prevMotionVal,
-                      float beta, float threshold, float& outScore);
+                      float beta, float median, float& outScore);
+    float computeMedianMotion(const uchar* motionPtr, int stride, int w, int h);
     void processAllPixels(const uchar* motionPtr, int stride, int w, int h, float beta);
 };
