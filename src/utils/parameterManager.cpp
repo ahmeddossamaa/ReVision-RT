@@ -7,12 +7,8 @@ void ParameterManager::recomputeBeta() {
     float mFps = motionFps.load();
     if (mFps < 0.001f) mFps = 0.001f;
 
-    // Both half-lives are in seconds of motion time — independent of carver rate
-    float accumHalfLifeTicks = halfLifeMultiplier.load()     * mFps;
-    float baseHalfLifeTicks  = baseHalfLifeMultiplier.load() * mFps;
-
-    beta.store    (std::clamp(std::pow(0.5f, 1.0f / accumHalfLifeTicks), 0.5f,  0.995f));
-    baseBeta.store(std::clamp(std::pow(0.5f, 1.0f / baseHalfLifeTicks),  0.99f, 0.9999f));
+    float halfLifeTicks = halfLifeMultiplier.load() * mFps;
+    beta.store(std::clamp(std::pow(0.5f, 1.0f / halfLifeTicks), 0.5f, 0.995f));
 }
 
 void ParameterManager::reportMotionFps(float fps) {
@@ -46,21 +42,8 @@ float ParameterManager::getHalfLifeMultiplier() const {
     return halfLifeMultiplier.load();
 }
 
-float ParameterManager::getBaseHalfLifeMultiplier() const {
-    return baseHalfLifeMultiplier.load();
-}
-
-float ParameterManager::getBaseBeta() const {
-    return baseBeta.load();
-}
-
 void ParameterManager::setHalfLifeMultiplier(float k) {
     halfLifeMultiplier.store(std::clamp(k, 0.5f, 100.0f));
-    recomputeBeta();
-}
-
-void ParameterManager::setBaseHalfLifeMultiplier(float k) {
-    baseHalfLifeMultiplier.store(std::clamp(k, 1.0f, 1000.0f));
     recomputeBeta();
 }
 

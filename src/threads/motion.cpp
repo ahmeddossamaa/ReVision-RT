@@ -2,10 +2,12 @@
 #include "motion.hpp"
 #include "../algorithms/motionStatistics.hpp"
 #include "../algorithms/sobel.hpp"
+#include "../utils/config.hpp"
 #include "../utils/logger.hpp"
 
 namespace {
-    constexpr float ACCUMULATOR_CAP = 2.0f;
+    constexpr float ACCUMULATOR_CAP  = 2.0f;
+    constexpr int   SOBEL_INTERVAL   = 30;   // motion ticks between Sobel refreshes
 }
 
 MotionThread::MotionThread(SharedData& data, ParameterManager& params) 
@@ -34,10 +36,14 @@ void MotionThread::runLoop() {
             std::this_thread::sleep_for(std::chrono::microseconds(16));
             continue;
         }
-        
+
         updateMotionMap();
+
+        // if (sobelCounter.fetch_add(1) % SOBEL_INTERVAL == 0)
+        //     updateSobel();
+
         processMotion();
-        
+
         fpsTracker.tick();
         params.reportMotionFps(fpsTracker.getFps());
     }
@@ -49,6 +55,18 @@ void MotionThread::initPrevMotion(int w, int h) {
         (w > 0 && prevMotion[0].size() != static_cast<size_t>(h))) {
         prevMotion.resize(w, std::vector<float>(h, 0.0f));
     }
+}
+
+// refreshes importanceBase for all pixels from current gray frame
+void MotionThread::updateSobel() {
+    cv::Mat currentGray;
+    {
+        std::lock_guard<std::mutex> lock(sharedData.getDataMutex());
+        cv::Mat& gray = sharedData.getGray();
+        if (gray.empty()) return;
+        currentGray = gray.clone();
+    }
+    Sobel::calculateSobelEnergy(currentGray, sharedData.getPixels());
 }
 
 // computes frame difference
@@ -85,10 +103,15 @@ void MotionThread::updateAccumulator(PixelCore& pixel, float motion, float beta)
     pixel.motionAccumulator = std::min(ACCUMULATOR_CAP, pixel.motionAccumulator * beta + motion);
 }
 
-// computes final importance
-void MotionThread::updateImportance(PixelCore& pixel) {
-    pixel.importanceBase    *= params.getBaseBeta();
-    pixel.importanceCurrent  = pixel.importanceBase + pixel.motionAccumulator;
+// computes final importance — absorbs importanceBase pulse then clears it
+void MotionThread::updateImportance(PixelCore& pixel, float motionNorm, float threshold) {
+    float filteredMotion = motionNorm  > threshold ? motionNorm              : 0.0f;
+    float filteredBase   = pixel.importanceBase > threshold ? pixel.importanceBase : 0.0f;
+
+    pixel.importanceCurrent = pixel.importanceCurrent * params.getBeta()
+                            + filteredBase
+                            + filteredMotion;
+    pixel.importanceBase = 0.0f;
 }
 
 // computes revalidation score
@@ -105,13 +128,13 @@ void MotionThread::checkAndQueueForValidation(PixelCore& pixel, float score, flo
 
 // processes single pixel
 void MotionThread::processPixel(PixelCore& pixel, float motionRaw, float prevMotionVal,
-                                 float beta, float& outScore) {
+                                 float beta, float threshold, float& outScore) {
     float motionNorm = motionRaw / 255.0f;
     float acceleration = computeAcceleration(motionNorm, prevMotionVal);
-    
+
     updateAccumulator(pixel, motionNorm, beta);
-    updateImportance(pixel);
-    
+    updateImportance(pixel, motionNorm, threshold);
+
     outScore = computeScore(acceleration, pixel.importanceCurrent);
 }
 
@@ -120,19 +143,21 @@ void MotionThread::processAllPixels(const uchar* motionPtr, int stride, int w, i
     auto& pixels = sharedData.getPixels();
     initPrevMotion(w, h);
     
+    const float motionThreshold = Config::get().algorithm.movement_threshold / 255.0f;
+
     float scoreSum = 0.0f;
     float scoreSqSum = 0.0f;
     int count = 0;
-    
+
     // First pass: update pixels, collect scores
     std::vector<std::vector<float>> scores(w, std::vector<float>(h, 0.0f));
-    
+
     for (int x = 0; x < w && x < static_cast<int>(pixels.size()); ++x) {
         for (int y = 0; y < h && y < static_cast<int>(pixels[x].size()); ++y) {
             float motionRaw = getMotionRaw(motionPtr, stride, x, y);
             float motionNorm = motionRaw / 255.0f;
-            
-            processPixel(pixels[x][y], motionRaw, prevMotion[x][y], beta, scores[x][y]);
+
+            processPixel(pixels[x][y], motionRaw, prevMotion[x][y], beta, motionThreshold, scores[x][y]);
             
             scoreSum += scores[x][y];
             scoreSqSum += scores[x][y] * scores[x][y];

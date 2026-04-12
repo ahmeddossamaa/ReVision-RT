@@ -29,16 +29,17 @@ private:
     void runLoop();
     void initPrevMotion(int w, int h);
     void updateMotionMap();
+    void updateSobel();
     void processMotion();
     
     float getMotionRaw(const uchar* ptr, int stride, int x, int y);
     float computeAcceleration(float currentMotion, float previousMotion);
     void updateAccumulator(PixelCore& pixel, float motion, float beta);
-    void updateImportance(PixelCore& pixel);
+    void updateImportance(PixelCore& pixel, float motionNorm, float threshold);
     float computeScore(float acceleration, float importance);
     void checkAndQueueForValidation(PixelCore& pixel, float score, float threshold);
     
     void processPixel(PixelCore& pixel, float motionRaw, float prevMotionVal,
-                      float beta, float& outScore);
+                      float beta, float threshold, float& outScore);
     void processAllPixels(const uchar* motionPtr, int stride, int w, int h, float beta);
 };

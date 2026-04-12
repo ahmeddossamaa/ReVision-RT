@@ -41,20 +41,23 @@ void SharedData::allocate(int w, int h) {
 void SharedData::queuePixelForValidation(PixelCore* pixel) {
     {
         std::lock_guard<std::mutex> lock(validationQueueMutex);
+        if (pixel->seamId < 0 || pendingSeamIds.count(pixel->seamId)) return;
+        pendingSeamIds.insert(pixel->seamId);
         validationQueue.push(pixel);
     }
-    validationCondition.notify_one();  // ← ADD THIS
+    validationCondition.notify_one();
 }
 
 PixelCore* SharedData::getNextPixelForValidation() {
     std::lock_guard<std::mutex> lock(validationQueueMutex);
     if (validationQueue.empty()) {
-        hasValidationWork.store(false);  // Clear here
+        hasValidationWork.store(false);
         return nullptr;
     }
-    
+
     PixelCore* pixel = validationQueue.front();
     validationQueue.pop();
+    pendingSeamIds.erase(pixel->seamId);
     return pixel;
 }
 

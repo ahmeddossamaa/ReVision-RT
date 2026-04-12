@@ -25,6 +25,7 @@ public:
         std::vector<float>& spatialPenalty,
         int width, int height,
         int targetWidth,
+        int seamId,
         SeamSelectionStrategy& strategy = defaultStrategy()
     );
 

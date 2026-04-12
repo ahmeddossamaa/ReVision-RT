@@ -34,6 +34,7 @@ void SeamCarving::invalidateSeam(
     std::vector<float>& spatialPenalty,
     int width, int height,
     int targetWidth,
+    int seamId,
     SeamSelectionStrategy& strategy) {
     
     if (width <= 1 || height <= 1 || packedPixels.empty()) return;
@@ -41,11 +42,12 @@ void SeamCarving::invalidateSeam(
     
     calculateEnergy(packedPixels, width, height);
     
+    // Pick starting column from bottom row (where cumulative costs are fully propagated)
     std::vector<std::pair<float, int>> bottomRow;
     bottomRow.reserve(width);
 
     for (int x = 0; x < width; ++x) {
-        PixelCore* pixel = packedPixels[x][0];
+        PixelCore* pixel = packedPixels[x][height - 1];
         if (!pixel) continue;
         bottomRow.push_back({pixel->energy, x});
     }
@@ -54,45 +56,47 @@ void SeamCarving::invalidateSeam(
 
     int currentX = strategy.select(bottomRow);
     if (currentX < 0) return;
-    
-    // Trace seam upward
+
+    // Trace seam upward (bottom → top), backtracking through the DP table
     PixelCore* prevPixel = nullptr;
-    for (int y = 0; y < height; ++y) {
-        if (y > 0) {
+    for (int y = height - 1; y >= 0; --y) {
+        if (y < height - 1) {
             int bestX = currentX;
-            float minEnergyRow = std::numeric_limits<float>::max();
-            
+            float minEnergy = std::numeric_limits<float>::max();
+
             for (int dx = -1; dx <= 1; ++dx) {
                 int checkX = currentX + dx;
                 if (checkX >= 0 && checkX < width) {
                     PixelCore* checkPixel = packedPixels[checkX][y];
-                    if (checkPixel && checkPixel->energy < minEnergyRow) {
-                        minEnergyRow = checkPixel->energy;
+                    if (checkPixel && checkPixel->energy < minEnergy) {
+                        minEnergy = checkPixel->energy;
                         bestX = checkX;
                     }
                 }
             }
             currentX = bestX;
         }
-        
+
         PixelCore* currentPixel = packedPixels[currentX][y];
         if (!currentPixel || !currentPixel->isValid()) continue;
-        
+
         pixelValidity[currentPixel->originalX][currentPixel->originalY] = false;
         revalidatedMap.at<cv::Vec3b>(currentPixel->originalY, currentPixel->originalX) = cv::Vec3b(0, 0, 255);
-        
+        currentPixel->seamId = seamId;
+
         if (prevPixel) {
-            prevPixel->linkSeamDown(currentPixel);
-            currentPixel->linkSeamUp(prevPixel);
+            // prevPixel is below currentPixel (higher y)
+            currentPixel->linkSeamDown(prevPixel);
+            prevPixel->linkSeamUp(currentPixel);
         } else {
-            currentPixel->seamUp = nullptr;
+            currentPixel->seamDown = nullptr;
         }
-        
+
         prevPixel = currentPixel;
     }
-    
+
     if (prevPixel) {
-        prevPixel->seamDown = nullptr;
+        prevPixel->seamUp = nullptr;
     }
 }
 
@@ -106,26 +110,32 @@ float SeamCarving::calculateForwardEnergyForPixel(
     if (!pixel) return 0.0f;
     
     float energy = pixel->importanceSnapshot;
-    
-    if (y > 0 && x > 0 && x < width - 1) {
-        PixelCore* left = packedPixels[x - 1][y];
-        PixelCore* right = packedPixels[x + 1][y];
-        PixelCore* top = packedPixels[x][y - 1];
-        PixelCore* topLeft = packedPixels[x - 1][y - 1];
-        PixelCore* topRight = packedPixels[x + 1][y - 1];
-        
-        if (left && right && top && topLeft && topRight) {
-            float commonCost = std::abs(left->importanceSnapshot - right->importanceSnapshot);
-            
-            float path1Cost = std::abs(left->importanceSnapshot - top->importanceSnapshot);
-            float path2Cost = std::abs(topLeft->importanceSnapshot - topRight->importanceSnapshot);
-            float path3Cost = std::abs(right->importanceSnapshot - top->importanceSnapshot);
-            
-            float minPathCost = std::min({path1Cost, path2Cost, path3Cost});
-            
-            energy += commonCost + minPathCost;
+
+    if (y > 0) {
+        PixelCore* top      = packedPixels[x][y - 1];
+        PixelCore* topLeft  = (x > 0)           ? packedPixels[x - 1][y - 1] : nullptr;
+        PixelCore* topRight = (x < width - 1)   ? packedPixels[x + 1][y - 1] : nullptr;
+
+        // Cumulative DP — always propagate minimum predecessor cost
+        float predLeft  = topLeft  ? topLeft->energy  : std::numeric_limits<float>::max();
+        float predMid   = top      ? top->energy      : std::numeric_limits<float>::max();
+        float predRight = topRight ? topRight->energy : std::numeric_limits<float>::max();
+        energy += std::min({predLeft, predMid, predRight});
+
+        // Forward energy costs (Rubinstein) — interior pixels only
+        if (x > 0 && x < width - 1) {
+            PixelCore* left  = packedPixels[x - 1][y];
+            PixelCore* right = packedPixels[x + 1][y];
+
+            if (left && right && top && topLeft && topRight) {
+                float commonCost  = std::abs(left->importanceSnapshot - right->importanceSnapshot);
+                float path1Cost   = std::abs(left->importanceSnapshot  - top->importanceSnapshot);
+                float path2Cost   = std::abs(topLeft->importanceSnapshot - topRight->importanceSnapshot);
+                float path3Cost   = std::abs(right->importanceSnapshot - top->importanceSnapshot);
+                energy += commonCost + std::min({path1Cost, path2Cost, path3Cost});
+            }
         }
     }
-    
+
     return energy;
 }

@@ -7,6 +7,7 @@
 #include <thread>
 #include <chrono>
 #include <queue>
+#include <unordered_set>
 #include <condition_variable>
 #include <opencv2/opencv.hpp>
 #include "pixelCore.hpp"
@@ -35,9 +36,11 @@ private:
     mutable std::mutex structureMutex;        // Protects validity + maps + pixelPtrs
     
     std::queue<PixelCore*> validationQueue;
+    std::unordered_set<int> pendingSeamIds;      // seam IDs already in the queue
     mutable std::mutex validationQueueMutex;
     std::condition_variable validationCondition;
-    
+
+    std::atomic<int> nextSeamId{0};
     std::atomic<int> frameCounter{0};
     std::atomic<bool> validatorActive{false};
     std::atomic<bool> hasValidationWork{false};
@@ -86,6 +89,7 @@ public:
     
     void queuePixelForValidation(PixelCore* pixel);
     PixelCore* getNextPixelForValidation();
+    int  newSeamId() { return nextSeamId.fetch_add(1); }
     bool hasPixelsToValidate() const;
     void clearValidationFlag();
     std::mutex& getValidationQueueMutex() { return validationQueueMutex; }

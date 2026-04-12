@@ -78,16 +78,18 @@ void CarverThread::removeSeam() {
     int target = targetWidth.load();
     if (width <= target) return;
     
+    int seamId = sharedData.newSeamId();
     SeamCarving::calculateEnergy(pixelPtrs, width, height);
     SeamCarving::invalidateSeam(
-        pixelPtrs, 
-        validity, 
+        pixelPtrs,
+        validity,
         sharedData.getRevalidated(),
         sharedData.getSpatialDensity(),
         sharedData.getSpatialPenalty(),
-        width, 
+        width,
         height,
-        target
+        target,
+        seamId
     );
     
     sharedData.rebuildStructure(validity, width - 1);
@@ -139,14 +141,16 @@ void CarverThread::revalidateAndRemove(PixelCore* start) {
     while (current) {
         validity[current->originalX][current->originalY] = true;
         revalidatedMap.at<cv::Vec3b>(current->originalY, current->originalX) = cv::Vec3b(255, 0, 0);
+        current->seamId = -1;
         revalidated++;
         current = current->seamUp;
     }
-    
+
     current = start->seamDown;
     while (current) {
         validity[current->originalX][current->originalY] = true;
         revalidatedMap.at<cv::Vec3b>(current->originalY, current->originalX) = cv::Vec3b(255, 0, 0);
+        current->seamId = -1;
         revalidated++;
         current = current->seamDown;
     }
@@ -167,6 +171,7 @@ void CarverThread::revalidateAndRemove(PixelCore* start) {
         }
     }
     
+    int newSeamId = sharedData.newSeamId();
     SeamCarving::invalidateSeam(
         tempPixelPtrs,
         validity,
@@ -175,7 +180,8 @@ void CarverThread::revalidateAndRemove(PixelCore* start) {
         sharedData.getSpatialPenalty(),
         newWidth,
         height,
-        width
+        width,
+        newSeamId
     );
     
     sharedData.rebuildStructure(validity, width);

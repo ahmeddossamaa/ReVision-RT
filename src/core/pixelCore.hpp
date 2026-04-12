@@ -10,6 +10,7 @@ struct PixelCore {
     float motionResidue = 0.0f;  // Slow-decaying memory
     float motionAccumulator = 0.0f;
     
+    int  seamId      = -1;
     bool energyDirty = true;
     
     PixelCore* seamUp = nullptr;

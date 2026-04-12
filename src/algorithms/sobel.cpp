@@ -31,7 +31,6 @@ void Sobel::calculateSobelEnergy(
     for (int x = 0; x < maxX; ++x) {
         for (int y = 0; y < maxY; ++y) {
             float sobelValue = sobelCombined.at<uchar>(y, x) / 255.0f;
-            pixels[x][y].energy = sobelValue;
             pixels[x][y].importanceBase = sobelValue;
             // Don't overwrite importanceCurrent - motion thread will update it
         }
