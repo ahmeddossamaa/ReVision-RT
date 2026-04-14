@@ -1,5 +1,5 @@
-#include "../src/utils/appRunner.hpp"
-#include "../src/utils/logger.hpp"
+#include "../src/io/appRunner.hpp"
+#include "../src/core/logger.hpp"
 
 int main(int argc, char* argv[]) {
     try {

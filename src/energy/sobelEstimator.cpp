@@ -1,6 +1,6 @@
 // src/algorithms/sobelEstimator.cpp
 #include "sobelEstimator.hpp"
-#include "../utils/logger.hpp"
+#include "../core/logger.hpp"
 
 cv::Mat SobelEstimator::estimate(const cv::Mat& image) {
     if (image.empty()) {

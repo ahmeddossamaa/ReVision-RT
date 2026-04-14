@@ -1,7 +1,7 @@
 // carver.cpp
 #include "carver.hpp"
-#include "../algorithms/seamCarving.hpp"
-#include "../utils/logger.hpp"
+#include "../carving/seamCarving.hpp"
+#include "../core/logger.hpp"
 
 CarverThread::CarverThread(SharedData& data, ParameterManager& params) 
     : sharedData(data)

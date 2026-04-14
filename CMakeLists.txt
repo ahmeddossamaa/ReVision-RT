@@ -19,20 +19,20 @@ link_directories(${ONNXRUNTIME_ROOT_DIR}/lib)
 # Core library as SHARED
 add_library(seam_carving_core SHARED
     # Algorithms
-    src/algorithms/depthEstimator.cpp
-    src/algorithms/energyFuser.cpp
-    src/algorithms/energyFusion.cpp
-    src/algorithms/motionFusion.cpp
-    src/algorithms/motionParameters.cpp
-    src/algorithms/motionStatistics.cpp
-    src/algorithms/u2NetEstimator.cpp
-    src/algorithms/seamCarving.cpp
-    src/algorithms/sobel.cpp
-    src/algorithms/sobelEstimator.cpp
+    src/energy/depthEstimator.cpp
+    src/energy/energyFuser.cpp
+    src/energy/energyFusion.cpp
+    src/motion/motionFusion.cpp
+    src/motion/motionParameters.cpp
+    src/motion/motionStatistics.cpp
+    src/energy/u2NetEstimator.cpp
+    src/carving/seamCarving.cpp
+    src/energy/sobel.cpp
+    src/energy/sobelEstimator.cpp
     # Core data structures
     src/core/data.cpp
     # Output display
-    src/output/displayManager.cpp
+    src/io/displayManager.cpp
     # Threading
     src/threads/carver.cpp
     src/threads/display.cpp
@@ -40,15 +40,15 @@ add_library(seam_carving_core SHARED
     src/threads/retarget.cpp
     src/threads/validator.cpp
     # Utilities
-    src/utils/appRunner.cpp
-    src/utils/config.cpp
-    src/utils/energyInitializer.cpp
-    src/utils/fpsTracker.cpp
-    src/utils/frameProcessor.cpp
-    src/utils/logger.cpp
-    src/utils/opencv.cpp
-    src/utils/parameterManager.cpp
-    src/utils/visual.cpp
+    src/io/appRunner.cpp
+    src/core/config.cpp
+    src/energy/energyInitializer.cpp
+    src/core/fpsTracker.cpp
+    src/io/frameProcessor.cpp
+    src/core/logger.cpp
+    src/io/opencv.cpp
+    src/core/parameterManager.cpp
+    src/io/visual.cpp
     src/seamCarvingApp.cpp
 )
 

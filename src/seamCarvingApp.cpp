@@ -1,5 +1,5 @@
 #include "seamCarvingApp.hpp"
-#include "utils/appRunner.hpp"
+#include "io/appRunner.hpp"
 
 SeamCarvingApp::SeamCarvingApp() : config(Config::get()) {
 }

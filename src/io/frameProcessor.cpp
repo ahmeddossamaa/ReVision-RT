@@ -1,6 +1,6 @@
 #include "frameProcessor.hpp"
 #include "../core/data.hpp"
-#include "../utils/logger.hpp"
+#include "../core/logger.hpp"
 
 cv::Mat FrameProcessor::scaleFrame(const cv::Mat& frame) {
     if (frame.empty()) return cv::Mat();

@@ -1,7 +1,7 @@
 #pragma once
 #include "../core/data.hpp"
-#include "../utils/logger.hpp"
-#include "../utils/config.hpp"
+#include "../core/logger.hpp"
+#include "../core/config.hpp"
 #include "base.hpp"
 #include <thread>
 #include <atomic>

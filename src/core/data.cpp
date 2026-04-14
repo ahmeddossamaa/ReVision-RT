@@ -1,9 +1,9 @@
 // src/core/data.cpp
 #include "data.hpp"
-#include "../utils/frameProcessor.hpp"
-#include "../algorithms/sobel.hpp"
-#include "../algorithms/energyFuser.hpp"
-#include "../utils/logger.hpp"
+#include "../io/frameProcessor.hpp"
+#include "../energy/sobel.hpp"
+#include "../energy/energyFuser.hpp"
+#include "../core/logger.hpp"
 
 void SharedData::allocate(int w, int h) {
     if (w <= 0 || h <= 0) return;

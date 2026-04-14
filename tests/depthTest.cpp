@@ -1,6 +1,6 @@
 // tests/depthTest.cpp
-#include "../src/algorithms/depthEstimator.hpp"
-#include "../src/utils/logger.hpp"
+#include "../src/energy/depthEstimator.hpp"
+#include "../src/core/logger.hpp"
 #include <opencv2/opencv.hpp>
 #include <iostream>
 

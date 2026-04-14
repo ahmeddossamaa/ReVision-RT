@@ -1,13 +1,13 @@
 // src/utils/energyInitializer.cpp
 #include "energyInitializer.hpp"
-#include "../algorithms/depthEstimator.hpp"
-#include "../algorithms/u2NetEstimator.hpp"
-#include "../algorithms/sobelEstimator.hpp"
-#include "../algorithms/energyFusion.hpp"
-#include "../algorithms/sobel.hpp"
-#include "../algorithms/energyFuser.hpp"
-#include "frameProcessor.hpp"
-#include "logger.hpp"
+#include "../energy/depthEstimator.hpp"
+#include "../energy/u2NetEstimator.hpp"
+#include "../energy/sobelEstimator.hpp"
+#include "../energy/energyFusion.hpp"
+#include "../energy/sobel.hpp"
+#include "../energy/energyFuser.hpp"
+#include "../io/frameProcessor.hpp"
+#include "../core/logger.hpp"
 #include <filesystem>
 
 EnergyInitializer::EnergyInitializer(

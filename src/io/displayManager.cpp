@@ -1,5 +1,5 @@
 #include "displayManager.hpp"
-#include "../utils/logger.hpp"
+#include "../core/logger.hpp"
 
 DisplayManager::DisplayManager() {}
 

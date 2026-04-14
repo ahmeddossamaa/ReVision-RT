@@ -1,6 +1,6 @@
 // src/algorithms/sobel.cpp
 #include "sobel.hpp"
-#include "../utils/logger.hpp"
+#include "../core/logger.hpp"
 
 void Sobel::calculateSobelEnergy(
     const cv::Mat& grayscale,

@@ -1,6 +1,6 @@
 // validator.cpp
 #include "validator.hpp"
-#include "../utils/logger.hpp"
+#include "../core/logger.hpp"
 
 ValidatorThread::ValidatorThread(SharedData& data) : sharedData(data) {}
 

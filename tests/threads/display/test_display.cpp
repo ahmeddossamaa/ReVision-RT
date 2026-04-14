@@ -1,5 +1,5 @@
 #include "../../../src/threads/display.hpp"
-#include "../../../src/utils/opencv.hpp"
+#include "../../../src/io/opencv.hpp"
 #include <iostream>
 #include <thread>
 #include <chrono>

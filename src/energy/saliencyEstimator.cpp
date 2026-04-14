@@ -1,6 +1,6 @@
 // src/algorithms/saliencyEstimator.cpp
 #include "saliencyEstimator.hpp"
-#include "../utils/logger.hpp"
+#include "../core/logger.hpp"
 
 SaliencyEstimator::SaliencyEstimator() {
     saliency = cv::saliency::StaticSaliencySpectralResidual::create();

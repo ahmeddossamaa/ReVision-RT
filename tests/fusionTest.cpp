@@ -1,9 +1,9 @@
 // tests/fusionTest.cpp
-#include "../src/algorithms/depthEstimator.hpp"
-#include "../src/algorithms/u2NetEstimator.hpp"
-#include "../src/algorithms/energyFusion.hpp"
-#include "../src/algorithms/sobel.hpp"
-#include "../src/utils/logger.hpp"
+#include "../src/energy/depthEstimator.hpp"
+#include "../src/energy/u2NetEstimator.hpp"
+#include "../src/energy/energyFusion.hpp"
+#include "../src/energy/sobel.hpp"
+#include "../src/core/logger.hpp"
 #include <opencv2/opencv.hpp>
 #include <iostream>
 

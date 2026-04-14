@@ -1,5 +1,5 @@
 #include "seamCarving.hpp"
-#include "../utils/logger.hpp"
+#include "../core/logger.hpp"
 
 void SeamCarving::calculateEnergy(
     std::vector<std::vector<PixelCore*>>& packedPixels,

@@ -1,7 +1,7 @@
 // src/algorithms/motionFusion.hpp
 #pragma once
 #include "../core/pixelCore.hpp"
-#include "../utils/logger.hpp"
+#include "../core/logger.hpp"
 #include <opencv2/opencv.hpp>
 #include <vector>
 

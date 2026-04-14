@@ -1,8 +1,8 @@
 #pragma once
 #include "../core/data.hpp"
-#include "strategies/seamSelection/seam.selection.strategy.hpp"
-#include "strategies/seamSelection/basic.seam.selection.strategy.hpp"
-#include "strategies/seamSelection/random.seam.selection.strategy.hpp"
+#include "strategies/seam.selection.strategy.hpp"
+#include "strategies/basic.seam.selection.strategy.hpp"
+#include "strategies/random.seam.selection.strategy.hpp"
 #include <vector>
 
 class SeamCarving {

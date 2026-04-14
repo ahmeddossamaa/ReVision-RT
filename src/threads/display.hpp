@@ -1,9 +1,9 @@
 #pragma once
 #include "../core/data.hpp"
-#include "../utils/opencv.hpp"
-#include "../output/displayManager.hpp"
-#include "../utils/logger.hpp"
-#include "../utils/config.hpp"
+#include "../io/opencv.hpp"
+#include "../io/displayManager.hpp"
+#include "../core/logger.hpp"
+#include "../core/config.hpp"
 #include "base.hpp"
 #include <thread>
 #include <atomic>

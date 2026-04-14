@@ -1,6 +1,6 @@
 // src/algorithms/energyFusion.cpp
 #include "energyFusion.hpp"
-#include "../utils/logger.hpp"
+#include "../core/logger.hpp"
 #include <algorithm>
 #include <numeric>
 

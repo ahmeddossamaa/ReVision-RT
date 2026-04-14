@@ -1,6 +1,6 @@
 #pragma once
-#include "utils/config.hpp"
-#include "utils/logger.hpp"
+#include "core/config.hpp"
+#include "core/logger.hpp"
 #include <memory>
 
 class SeamCarvingApp {

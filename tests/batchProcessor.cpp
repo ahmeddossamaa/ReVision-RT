@@ -1,11 +1,11 @@
 #include "../src/core/data.hpp"
-#include "../src/utils/parameterManager.hpp"
+#include "../src/core/parameterManager.hpp"
 #include "../src/threads/carver.hpp"
 #include "../src/threads/motion.hpp"
-#include "../src/utils/frameProcessor.hpp"
-#include "../src/utils/energyInitializer.hpp"
-#include "../src/utils/opencv.hpp"
-#include "../src/utils/logger.hpp"
+#include "../src/io/frameProcessor.hpp"
+#include "../src/energy/energyInitializer.hpp"
+#include "../src/io/opencv.hpp"
+#include "../src/core/logger.hpp"
 #include <opencv2/opencv.hpp>
 #include <iostream>
 #include <filesystem>

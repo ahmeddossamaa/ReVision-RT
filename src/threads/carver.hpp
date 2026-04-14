@@ -1,9 +1,9 @@
 // carver.hpp
 #pragma once
 #include "../core/data.hpp"
-#include "../utils/parameterManager.hpp"
-#include "../utils/config.hpp"
-#include "../utils/fpsTracker.hpp"
+#include "../core/parameterManager.hpp"
+#include "../core/config.hpp"
+#include "../core/fpsTracker.hpp"
 #include "base.hpp"
 #include <thread>
 #include <atomic>

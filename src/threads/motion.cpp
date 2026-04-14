@@ -1,9 +1,9 @@
 // src/threads/motion.cpp
 #include "motion.hpp"
-#include "../algorithms/motionStatistics.hpp"
-#include "../algorithms/sobel.hpp"
-#include "../utils/config.hpp"
-#include "../utils/logger.hpp"
+#include "../motion/motionStatistics.hpp"
+#include "../energy/sobel.hpp"
+#include "../core/config.hpp"
+#include "../core/logger.hpp"
 
 namespace {
     constexpr float ACCUMULATOR_CAP  = 2.0f;

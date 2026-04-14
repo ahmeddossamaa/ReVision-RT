@@ -1,13 +1,13 @@
 #include "appRunner.hpp"
-#include "energyInitializer.hpp"
+#include "../energy/energyInitializer.hpp"
 #include "../core/data.hpp"
-#include "../utils/parameterManager.hpp"
+#include "../core/parameterManager.hpp"
 #include "../threads/display.hpp"
 #include "../threads/carver.hpp"
 #include "../threads/motion.hpp"
-#include "../utils/frameProcessor.hpp"
-#include "../utils/opencv.hpp"
-#include "../utils/logger.hpp"
+#include "../io/frameProcessor.hpp"
+#include "../io/opencv.hpp"
+#include "../core/logger.hpp"
 #include <iostream>
 #include <thread>
 

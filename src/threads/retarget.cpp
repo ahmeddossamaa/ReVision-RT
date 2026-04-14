@@ -1,6 +1,6 @@
 #include "retarget.hpp"
-#include "../algorithms/seamCarving.hpp"
-#include "../utils/frameProcessor.hpp"
+#include "../carving/seamCarving.hpp"
+#include "../io/frameProcessor.hpp"
 
 RetargetThread::RetargetThread(SharedData& data) : sharedData(data) {
     setTickRate(Config::get().frequencies.seam_carving_fps);

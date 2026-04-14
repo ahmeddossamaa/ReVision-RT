@@ -1,5 +1,5 @@
 #include "energyFuser.hpp"
-#include "../utils/logger.hpp"
+#include "../core/logger.hpp"
 
 void EnergyFuser::fuseEnergy(
     std::vector<std::vector<PixelCore>>& pixels,
