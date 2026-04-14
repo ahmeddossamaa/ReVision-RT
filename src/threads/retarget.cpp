@@ -2,41 +2,55 @@
 #include "../algorithms/seamCarving.hpp"
 #include "../utils/frameProcessor.hpp"
 
+RetargetThread::RetargetThread(SharedData& data) : sharedData(data) {
+    setTickRate(Config::get().frequencies.seam_carving_fps);
+}
+
+RetargetThread::~RetargetThread() {
+    stop();
+}
+
 void RetargetThread::start() {
-    if (running.load()) {
-        Logger::warn("Thread already running", "Retarget");
-        return;
-    }
-    
+    if (running.load()) return;
     running.store(true);
     workerThread = std::thread(&RetargetThread::runLoop, this);
     Logger::info("Started, target width: " + std::to_string(targetWidth.load()), "Retarget");
 }
 
-void RetargetThread::stop() {
-    if (!running.load()) return;
-    
-    running.store(false);
-    if (workerThread.joinable()) {
-        workerThread.join();
-    }
-    Logger::info("Stopped after removing " + std::to_string(seamsRemoved.load()) + " seams", "Retarget");
-}
-
 void RetargetThread::runLoop() {
+    lastTick = std::chrono::steady_clock::now();
+    
     while (running.load()) {
         int currentWidth = sharedData.getWidth();
         int target = targetWidth.load();
         
-        // Logger::info("Reaching " + std::to_string(currentWidth) + " - " + std::to_string(target), "Retarget");
+        // Check state transition
+        if (currentWidth <= target && state.load() == RetargetState::INITIAL_CARVING) {
+            state.store(RetargetState::MAINTENANCE);
+            Logger::info("Reached target, entering maintenance", "Retarget");
+        }
+        
+        // Nothing to do?
         if (currentWidth <= target) {
-            // std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            std::this_thread::sleep_for(std::chrono::microseconds(100));
             continue;
         }
         
+        // In maintenance but not time yet?
+        if (state.load() == RetargetState::MAINTENANCE && !shouldTick()) {
+            std::this_thread::sleep_for(std::chrono::microseconds(100));
+            continue;
+        }
+        
+        // If we're here: we need to remove a seam
         removeSeam();
-        std::this_thread::yield(); 
-        // std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        
+        // Yield in initial carving, sleep in maintenance
+        if (state.load() == RetargetState::INITIAL_CARVING) {
+            std::this_thread::yield();
+        } else {
+            std::this_thread::sleep_for(std::chrono::microseconds(100));
+        }
     }
 }
 
@@ -52,12 +66,9 @@ void RetargetThread::removeSeam() {
     }
     
     SeamCarving::calculateEnergyIncremental(pixelPtrsCopy, width, height);
-    SeamCarving::invalidateSeam(pixelPtrsCopy, validityCopy, width, height);
+    SeamCarving::invalidateSeam(pixelPtrsCopy, validityCopy, sharedData.getRevalidated(), sharedData.getSpatialDensity(), sharedData.getSpatialPenalty(), width, height, targetWidth, sharedData.newSeamId());
 
-    {
-        std::lock_guard<std::mutex> guard(sharedData.getStructureMutex());
-        sharedData.rebuildStructure(validityCopy, width - 1);
-    }
+    sharedData.rebuildStructure(validityCopy, width - 1);
     
     seamsRemoved.fetch_add(1);
     

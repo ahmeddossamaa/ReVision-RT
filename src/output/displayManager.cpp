@@ -11,7 +11,8 @@ bool DisplayManager::initialize() {
     addWindow("Original", 100, 100);
     addWindow("Packed", 950, 100);
     addWindow("Importance", 100, 600);
-    // addWindow("Motion", 1500, 600);
+    addWindow("Revalidated", 950, 600);
+    // addWindow("Smoothed Importance", 1800, 100);
     
     initialized = true;
     Logger::info("Display manager initialized with 3 windows", "DisplayManager");

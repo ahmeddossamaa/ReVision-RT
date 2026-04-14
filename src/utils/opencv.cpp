@@ -92,7 +92,7 @@ bool OpenCV::should_process_frame() {
     return false;
 }
 
-double OpenCV::get_actual_fps() const {
+double OpenCV::get_fps() const {
     if (!initialized.load()) {
         return 0.0;
     }

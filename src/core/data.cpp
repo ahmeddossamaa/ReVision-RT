@@ -17,6 +17,7 @@ void SharedData::allocate(int w, int h) {
     pixelPtrs.resize(w, std::vector<PixelCore*>(h));
     validity.resize(w, std::vector<bool>(h, true));
     rowWidths.resize(h, w);
+    spatialPenalty.resize(w, 1.0f);
     
     for (int x = 0; x < w; ++x) {
         for (int y = 0; y < h; ++y) {
@@ -28,6 +29,7 @@ void SharedData::allocate(int w, int h) {
     mapX = cv::Mat::zeros(h, w, CV_32F);
     mapY = cv::Mat::zeros(h, w, CV_32F);
     input = cv::Mat::zeros(h, w, CV_8UC3);
+    revalidated = cv::Mat::zeros(h, w, CV_8UC3);
     gray = cv::Mat::zeros(h, w, CV_8UC1);
     packed = cv::Mat::zeros(h, w, CV_8UC3);
     previousGray = cv::Mat::zeros(h, w, CV_8UC1);
@@ -39,20 +41,23 @@ void SharedData::allocate(int w, int h) {
 void SharedData::queuePixelForValidation(PixelCore* pixel) {
     {
         std::lock_guard<std::mutex> lock(validationQueueMutex);
+        if (pixel->seamId < 0 || pendingSeamIds.count(pixel->seamId)) return;
+        pendingSeamIds.insert(pixel->seamId);
         validationQueue.push(pixel);
     }
-    validationCondition.notify_one();  // ← ADD THIS
+    validationCondition.notify_one();
 }
 
 PixelCore* SharedData::getNextPixelForValidation() {
     std::lock_guard<std::mutex> lock(validationQueueMutex);
     if (validationQueue.empty()) {
-        hasValidationWork.store(false);  // Clear here
+        hasValidationWork.store(false);
         return nullptr;
     }
-    
+
     PixelCore* pixel = validationQueue.front();
     validationQueue.pop();
+    pendingSeamIds.erase(pixel->seamId);
     return pixel;
 }
 
@@ -96,6 +101,17 @@ cv::Mat SharedData::getImportanceVisualization() const {
     return importance;
 }
 
+void SharedData::snapshotImportance() {
+    int w = width.load();
+    int h = height.load();
+    for (int x = 0; x < w && x < (int)pixelPtrs.size(); ++x) {
+        for (int y = 0; y < h && y < (int)pixelPtrs[x].size(); ++y) {
+            PixelCore* p = pixelPtrs[x][y];
+            if (p) p->importanceSnapshot = p->importanceCurrent;
+        }
+    }
+}
+
 int SharedData::recountWidth() const {
     int maxWidth = 0;
     int h = height.load();
@@ -115,6 +131,7 @@ void SharedData::rebuildStructure(
     const std::vector<std::vector<bool>>& newValidity,
     int newWidth
 ) {
+    newWidth = newWidth;
     validity = newValidity;
     width.store(newWidth);
     

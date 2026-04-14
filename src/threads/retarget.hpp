@@ -1,30 +1,34 @@
 #pragma once
 #include "../core/data.hpp"
 #include "../utils/logger.hpp"
+#include "../utils/config.hpp"
+#include "base.hpp"
 #include <thread>
 #include <atomic>
 
-class RetargetThread {
+enum class RetargetState {
+    INITIAL_CARVING,
+    MAINTENANCE
+};
+
+class RetargetThread : public BaseThread {
 private:
     SharedData& sharedData;
-    std::thread workerThread;
-    std::atomic<bool> running{false};
     std::atomic<int> targetWidth{550};
     
     // Performance tracking
     std::atomic<int> seamsRemoved{0};
-    
+    std::atomic<RetargetState> state{RetargetState::INITIAL_CARVING};
 public:
-    RetargetThread(SharedData& data) : sharedData(data) {}
-    ~RetargetThread() { stop(); }
+    RetargetThread(SharedData& data);
+    ~RetargetThread();
     
-    void start();
-    void stop();
-    bool isRunning() const { return running.load(); }
+    bool hasReachedTarget() const { return state.load() == RetargetState::MAINTENANCE; }
     void setTargetWidth(int width) { targetWidth.store(width); }
     int getTargetWidth() const { return targetWidth.load(); }
     int getSeamsRemoved() const { return seamsRemoved.load(); }
     
+    void start() override;
 private:
     void runLoop();
     void removeSeam();

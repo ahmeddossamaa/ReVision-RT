@@ -35,6 +35,8 @@ bool Config::load_from_file(const std::string& filename) {
             if (key == "display_fps") frequencies.display_fps = std::stod(value);
             else if (key == "optical_flow_fps") frequencies.optical_flow_fps = std::stod(value);
             else if (key == "seam_carving_fps") frequencies.seam_carving_fps = std::stod(value);
+            else if (key == "motion_fps") frequencies.motion_fps = std::stod(value);
+            else if (key == "validator_fps") frequencies.validator_fps = std::stod(value);
         }
         else if (section == "algorithm") {
             if (key == "decay_min") algorithm.decay_min = std::stof(value);
@@ -72,6 +74,8 @@ void Config::save_to_file(const std::string& filename) {
     file << "display_fps=" << frequencies.display_fps << "\n";
     file << "optical_flow_fps=" << frequencies.optical_flow_fps << "\n";
     file << "seam_carving_fps=" << frequencies.seam_carving_fps << "\n\n";
+    file << "motion_fps=" << frequencies.motion_fps << "\n";
+    file << "validator_fps=" << frequencies.validator_fps << "\n\n";
     
     file << "[algorithm]\n";
     file << "decay_min=" << algorithm.decay_min << "\n";

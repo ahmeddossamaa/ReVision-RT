@@ -3,17 +3,17 @@
 #include "../utils/opencv.hpp"
 #include "../output/displayManager.hpp"
 #include "../utils/logger.hpp"
+#include "../utils/config.hpp"
+#include "base.hpp"
 #include <thread>
 #include <atomic>
 #include <chrono>
 #include <memory>
 
-class DisplayThread {
+class DisplayThread : public BaseThread {
 private:
     SharedData& sharedData;
     OpenCV& camera;
-    std::thread workerThread;
-    std::atomic<bool> running{false};
     
     DisplayManager displayManager;
     
@@ -25,15 +25,13 @@ public:
     DisplayThread(SharedData& data, OpenCV& cameraRef);
     ~DisplayThread();
     
-    void start();
-    void stop();
-    bool isRunning() const { return running.load(); }
     void setFps(double fps);
     
     int getFramesRendered() const { return framesRendered.load(); }
     double getActualFps() const;
     double getAvgFrameTime() const;
 
+    void start() override;
 private:
     void runLoop();
 };

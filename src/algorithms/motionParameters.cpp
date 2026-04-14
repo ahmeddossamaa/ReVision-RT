@@ -12,18 +12,19 @@ float MotionParameters::calculateAlpha(float variance) {
     return ALPHA_MIN + (ALPHA_MAX - ALPHA_MIN) * normalizedVariance;
 }
 
-float MotionParameters::calculateBeta(float alpha) {
-    constexpr float BETA_MIN = 0.92f;
-    constexpr float BETA_MAX = 0.98f;
+float MotionParameters::calculateBeta(float variance) {
+    constexpr float BETA_MIN = 0.92f;   // fast decay (slow motion)
+    constexpr float BETA_MAX = 0.985f;  // slow decay (fast motion, trail persists)
+    constexpr float VARIANCE_MAX = 0.1f;
     
-    // Map alpha [0.70, 0.95] to beta [0.92, 0.98]
-    float normalizedAlpha = (alpha - 0.70f) / 0.25f;
-    return BETA_MIN + (BETA_MAX - BETA_MIN) * normalizedAlpha;
+    float normalizedVariance = std::min(1.0f, variance / VARIANCE_MAX);
+    // INVERTED: high variance → high beta → slow decay → trail persists
+    return BETA_MIN + (BETA_MAX - BETA_MIN) * normalizedVariance;
 }
 
 float MotionParameters::calculateGamma(float variance) {
-    constexpr float GAMMA_MIN = 0.15f;  // Minimum residue accumulation
-    constexpr float GAMMA_MAX = 0.30f;  // Maximum residue accumulation
+    constexpr float GAMMA_MIN = 0.15f;
+    constexpr float GAMMA_MAX = 0.30f;
     constexpr float VARIANCE_MAX = 0.1f;
     
     float normalizedVariance = std::min(1.0f, variance / VARIANCE_MAX);
